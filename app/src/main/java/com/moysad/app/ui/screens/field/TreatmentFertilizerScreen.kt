@@ -83,6 +83,7 @@ fun TreatmentFertilizerScreen(
     var editingRecord by remember { mutableStateOf<TreatmentFertilizerRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var recordToDelete by remember { mutableStateOf<TreatmentFertilizerRecord?>(null) }
+    var selectedFilter by remember { mutableStateOf<TreatmentFertilizerType?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(errorMessage) {
@@ -93,8 +94,11 @@ fun TreatmentFertilizerScreen(
     }
 
     val canAdd = records.size < SectionLimits.MAX_RECORDS_PER_FIELD_LITE
-    val totalCost = remember(records) {
-        records.fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }.toDouble()
+    val filteredRecords = remember(records, selectedFilter) {
+        if (selectedFilter == null) records else records.filter { it.type == selectedFilter!!.name }
+    }
+    val totalCost = remember(filteredRecords) {
+        filteredRecords.fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }.toDouble()
     }
 
     Scaffold(
@@ -153,9 +157,26 @@ fun TreatmentFertilizerScreen(
                 Text(text = if (canAdd) "Добавить" else "Достигнут лимит (50 записей)")
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            if (records.isEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedFilter == null,
+                    onClick = { selectedFilter = null },
+                    label = { Text("Все") }
+                )
+                TreatmentFertilizerType.entries.forEach { type ->
+                    FilterChip(
+                        selected = selectedFilter == type,
+                        onClick = { selectedFilter = type },
+                        label = { Text(type.title) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (filteredRecords.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -175,7 +196,7 @@ fun TreatmentFertilizerScreen(
                     contentPadding = PaddingValues(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(records, key = { it.id }) { record ->
+                    items(filteredRecords, key = { it.id }) { record ->
                         val typeLabel = if (record.type == TreatmentFertilizerType.FERTILIZER.name) {
                             "Удобрение"
                         } else {
@@ -239,7 +260,7 @@ fun TreatmentFertilizerScreen(
                 }
             }
 
-            if (records.isNotEmpty()) {
+            if (filteredRecords.isNotEmpty()) {
                 SectionTotalCard(
                     label = "Итого расходы:",
                     amountText = formatMoney(totalCost),

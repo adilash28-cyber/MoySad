@@ -50,6 +50,7 @@ import com.moysad.app.domain.model.IrrigationRecord
 import com.moysad.app.domain.model.SectionLimits
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
+import com.moysad.app.ui.components.SectionTotalCard
 import com.moysad.app.ui.components.formatEpochDay
 import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.DangerRed
@@ -85,6 +86,11 @@ fun IrrigationScreen(
     }
 
     val canAdd = records.size < SectionLimits.MAX_RECORDS_PER_FIELD_LITE
+    val totalMinutesAll = remember(records) {
+        records.sumOf { it.durationHours.toLong() * 60L + it.durationMinutes.toLong() }
+    }
+    val totalHours = totalMinutesAll / 60L
+    val totalRemainingMinutes = totalMinutesAll % 60L
 
     Scaffold(
         containerColor = LightBackground,
@@ -161,7 +167,7 @@ fun IrrigationScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(records, key = { it.id }) { record ->
@@ -212,6 +218,16 @@ fun IrrigationScreen(
                         }
                     }
                 }
+            }
+
+            if (records.isNotEmpty()) {
+                SectionTotalCard(
+                    label = "Всего полива:",
+                    amountText = "$totalHours ч $totalRemainingMinutes мин",
+                    amountColor = IrrigationBlue,
+                    backgroundColor = IrrigationBlue.copy(alpha = 0.08f),
+                    modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
+                )
             }
         }
     }

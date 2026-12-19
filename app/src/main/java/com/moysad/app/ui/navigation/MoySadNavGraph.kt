@@ -46,6 +46,9 @@ fun MoySadNavGraph(
                 onCreateField = { name, area, trees ->
                     viewModel.createField(name, area, trees)
                 },
+                onUpdateField = { fieldId, name, area, trees ->
+                    viewModel.updateField(fieldId, name, area, trees)
+                },
                 onDeleteField = { fieldId ->
                     viewModel.deleteField(fieldId)
                 },

@@ -1,6 +1,7 @@
 package com.moysad.app.ui.screens.field
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moysad.app.ui.components.formatMoney
@@ -139,6 +141,43 @@ fun ReportScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            // 1. Отдельная подчёркнутая карточка итоговых доходов
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = LightGreen),
+                border = BorderStroke(1.5.dp, DarkGreen.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Итого доходы",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkGreen
+                    )
+                    Text(
+                        text = "Продажа урожая",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formatMoney(summary.harvestIncome),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkGreen
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 2. Карточка расходов: сначала обычным шрифтом подпункты, внизу крупный выделенный итог
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -146,48 +185,68 @@ fun ReportScreen(
                 border = BorderStroke(1.dp, CardBorder)
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ReportItem("Доход от продажи урожая", formatMoney(summary.harvestIncome), DarkGreen)
-                    HorizontalDivider(color = CardBorder)
-                    ReportItem("Расходы на работы", formatMoney(summary.workExpenses), DangerRed)
-                    ReportItem("Расходы на лечение и удобрения", formatMoney(summary.treatmentFertilizerExpenses), DangerRed)
-                    ReportItem("Всего учтённых расходов", formatMoney(summary.totalExpenses), DangerRed)
+                    ReportSubItem("Работы", formatMoney(summary.workExpenses))
+                    ReportSubItem("Лечение и удобрения", formatMoney(summary.treatmentFertilizerExpenses))
+
+                    HorizontalDivider(color = DangerRed.copy(alpha = 0.25f), thickness = 1.dp)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DangerRed.copy(alpha = 0.08f))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Итого расходы",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DangerRed
+                        )
+                        Text(
+                            text = formatMoney(summary.totalExpenses),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DangerRed
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // 3. Главный итог — чистый результат
             val isProfit = summary.netResult >= 0
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isProfit) LightGreen else DangerRed.copy(alpha = 0.08f)
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    if (isProfit) CardBorder else DangerRed.copy(alpha = 0.3f)
+                    containerColor = if (isProfit) DarkGreen else DangerRed
                 )
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Чистый результат",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isProfit) DarkGreen else DangerRed
+                        color = SurfaceWhite.copy(alpha = 0.9f)
                     )
                     Text(
                         text = formatMoney(summary.netResult),
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (isProfit) DarkGreen else DangerRed
+                        color = SurfaceWhite
                     )
                 }
             }
@@ -206,10 +265,9 @@ fun ReportScreen(
 }
 
 @Composable
-private fun ReportItem(
+private fun ReportSubItem(
     label: String,
-    value: String,
-    valueColor: androidx.compose.ui.graphics.Color
+    value: String
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -222,9 +280,9 @@ private fun ReportItem(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = valueColor
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = DangerRed
         )
     }
 }

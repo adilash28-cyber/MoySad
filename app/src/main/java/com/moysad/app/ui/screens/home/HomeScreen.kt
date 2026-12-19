@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,11 +68,13 @@ import java.util.Locale
 fun HomeScreen(
     uiState: GardenUiState,
     onCreateField: (name: String, areaHectares: Double?, treeCount: Int?) -> Unit,
+    onUpdateField: (fieldId: String, name: String, areaHectares: Double?, treeCount: Int?) -> Unit,
     onDeleteField: (String) -> Unit,
     onOpenField: (String) -> Unit,
     onClearError: () -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var fieldToEdit by remember { mutableStateOf<Field?>(null) }
     var fieldToDelete by remember { mutableStateOf<Field?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -187,6 +190,7 @@ fun HomeScreen(
                         FieldCard(
                             field = field,
                             onClick = { onOpenField(field.id) },
+                            onEditClick = { fieldToEdit = field },
                             onDeleteClick = { fieldToDelete = field }
                         )
                     }
@@ -198,9 +202,20 @@ fun HomeScreen(
     if (showCreateDialog) {
         CreateFieldDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, area, trees ->
+            onSave = { name, area, trees ->
                 onCreateField(name, area, trees)
                 showCreateDialog = false
+            }
+        )
+    }
+
+    fieldToEdit?.let { field ->
+        CreateFieldDialog(
+            initial = field,
+            onDismiss = { fieldToEdit = null },
+            onSave = { name, area, trees ->
+                onUpdateField(field.id, name, area, trees)
+                fieldToEdit = null
             }
         )
     }
@@ -222,6 +237,7 @@ fun HomeScreen(
 private fun FieldCard(
     field: Field,
     onClick: () -> Unit,
+    onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
     Card(
@@ -236,12 +252,12 @@ private fun FieldCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
+                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(LightGreen),
                 contentAlignment = Alignment.Center
@@ -250,11 +266,11 @@ private fun FieldCard(
                     imageVector = Icons.Outlined.Park,
                     contentDescription = null,
                     tint = DarkGreen,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -277,6 +293,14 @@ private fun FieldCard(
                         color = SecondaryText
                     )
                 }
+            }
+
+            IconButton(onClick = onEditClick) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = "Редактировать поле",
+                    tint = PrimaryGreen
+                )
             }
 
             IconButton(onClick = onDeleteClick) {

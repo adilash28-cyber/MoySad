@@ -19,24 +19,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.moysad.app.domain.model.Field
+import com.moysad.app.ui.components.parseDecimalInput
+import com.moysad.app.ui.components.toEditableNumberString
 import com.moysad.app.ui.theme.PrimaryGreen
 import com.moysad.app.ui.theme.SecondaryText
 
 @Composable
 fun CreateFieldDialog(
+    initial: Field? = null,
     onDismiss: () -> Unit,
-    onCreate: (name: String, areaHectares: Double?, treeCount: Int?) -> Unit
+    onSave: (name: String, areaHectares: Double?, treeCount: Int?) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var areaText by remember { mutableStateOf("") }
-    var treeCountText by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var areaText by remember { mutableStateOf(toEditableNumberString(initial?.areaHectares)) }
+    var treeCountText by remember { mutableStateOf(initial?.treeCount?.toString() ?: "") }
     var showNameError by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
         title = {
-            Text(text = "Новое поле")
+            Text(text = if (initial == null) "Новое поле" else "Редактировать поле")
         },
         text = {
             Column(
@@ -60,7 +64,7 @@ fun CreateFieldDialog(
                 OutlinedTextField(
                     value = areaText,
                     onValueChange = { input ->
-                        areaText = input.replace(',', '.').filter { it.isDigit() || it == '.' }
+                        areaText = input.filter { it.isDigit() || it == '.' || it == ',' || it == ' ' }
                     },
                     label = { Text("Площадь, га (необязательно)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -92,13 +96,13 @@ fun CreateFieldDialog(
                         showNameError = true
                         return@Button
                     }
-                    val area = areaText.toDoubleOrNull()
+                    val area = parseDecimalInput(areaText)
                     val trees = treeCountText.toIntOrNull()
-                    onCreate(name.trim(), area, trees)
+                    onSave(name.trim(), area, trees)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text("Создать")
+                Text(if (initial == null) "Создать" else "Сохранить")
             }
         }
     )

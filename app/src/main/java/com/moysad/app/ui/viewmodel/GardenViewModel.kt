@@ -207,6 +207,35 @@ class GardenViewModel(
         _uiState.update { it.copy(selectedFieldId = fieldId) }
     }
 
+    fun updateField(fieldId: String, name: String, areaHectares: Double?, treeCount: Int?) {
+        val trimmedName = name.trim()
+        if (trimmedName.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "Введите название поля.") }
+            return
+        }
+        var updatedField: Field? = null
+        updateAndPersist { state ->
+            val updatedList = state.fields.map { f ->
+                if (f.id == fieldId) {
+                    f.copy(
+                        name = trimmedName,
+                        areaHectares = areaHectares,
+                        treeCount = treeCount,
+                        updatedAt = System.currentTimeMillis()
+                    ).also { updatedField = it }
+                } else {
+                    f
+                }
+            }
+            state.copy(fields = updatedList, errorMessage = null)
+        }
+        val uid = authRepository.currentUserId
+        val target = updatedField
+        if (uid != null && target != null && gardenRepository.isCloudAvailable) {
+            viewModelScope.launch { gardenRepository.saveField(uid, target) }
+        }
+    }
+
     fun deleteField(fieldId: String) {
         updateAndPersist { state ->
             val updatedFields = state.fields.filterNot { it.id == fieldId }
