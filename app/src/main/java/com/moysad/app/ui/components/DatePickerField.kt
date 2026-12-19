@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -96,7 +97,6 @@ fun parseDecimalInput(raw: String): Double? {
     val cleaned = raw.trim().replace(" ", "").replace("\u00A0", "")
     if (cleaned.isEmpty()) return null
 
-    // Если есть и запятые, и точки — считаем запятые разделителями тысяч.
     val normalized = when {
         cleaned.contains(',') && cleaned.contains('.') -> cleaned.replace(",", "")
         cleaned.count { it == ',' } > 1 -> cleaned.replace(",", "")
@@ -155,9 +155,13 @@ fun DatePickerField(
     label: String,
     epochDay: Long,
     onDateSelected: (Long) -> Unit,
+    allowFutureDates: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var showPicker by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val todayEpochDay = today.toEpochDay()
+    val todayEndMillis = today.atTime(23, 59, 59).toInstant(ZoneOffset.UTC).toEpochMilli()
 
     OutlinedTextField(
         value = formatEpochDay(epochDay),
@@ -184,11 +188,34 @@ fun DatePickerField(
     )
 
     if (showPicker) {
-        val initialMillis = LocalDate.ofEpochDay(epochDay)
+        val safeInitialDay = if (!allowFutureDates && epochDay > todayEpochDay) todayEpochDay else epochDay
+        val initialMillis = LocalDate.ofEpochDay(safeInitialDay)
             .atStartOfDay(ZoneOffset.UTC)
             .toInstant()
             .toEpochMilli()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+
+        val selectableDates = if (allowFutureDates) {
+            object : SelectableDates {}
+        } else {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                    val selectedDay = Instant.ofEpochMilli(utcTimeMillis)
+                        .atZone(ZoneOffset.UTC)
+                        .toLocalDate()
+                        .toEpochDay()
+                    return selectedDay <= todayEpochDay
+                }
+
+                override fun isSelectableYear(year: Int): Boolean {
+                    return year <= today.year
+                }
+            }
+        }
+
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = minOf(initialMillis, if (allowFutureDates) Long.MAX_VALUE else todayEndMillis),
+            selectableDates = selectableDates
+        )
 
         DatePickerDialog(
             onDismissRequest = { showPicker = false },
@@ -199,7 +226,12 @@ fun DatePickerField(
                             val selected = Instant.ofEpochMilli(millis)
                                 .atZone(ZoneOffset.UTC)
                                 .toLocalDate()
-                            onDateSelected(selected.toEpochDay())
+                            val clampedDay = if (!allowFutureDates && selected.toEpochDay() > todayEpochDay) {
+                                todayEpochDay
+                            } else {
+                                selected.toEpochDay()
+                            }
+                            onDateSelected(clampedDay)
                         }
                         showPicker = false
                     }

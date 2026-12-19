@@ -290,7 +290,8 @@ private fun HarvestFormDialog(
                 DatePickerField(
                     label = "Дата продажи",
                     epochDay = dateEpochDay,
-                    onDateSelected = { dateEpochDay = it }
+                    onDateSelected = { dateEpochDay = it },
+                    allowFutureDates = false
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(

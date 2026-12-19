@@ -298,7 +298,8 @@ private fun WorkFormDialog(
                 DatePickerField(
                     label = "Дата",
                     epochDay = dateEpochDay,
-                    onDateSelected = { dateEpochDay = it }
+                    onDateSelected = { dateEpochDay = it },
+                    allowFutureDates = false
                 )
                 OutlinedTextField(
                     value = costText,

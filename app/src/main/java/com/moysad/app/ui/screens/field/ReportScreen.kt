@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
@@ -63,11 +65,6 @@ fun ReportScreen(
         )
     }
 
-    val hasFutureRecords = remember(uiState, selectedYear, showAllFarm, fieldId) {
-        selectedYear == LocalDate.now().year &&
-            uiState.hasFutureRecordsInCurrentYear(if (showAllFarm) null else fieldId)
-    }
-
     val today = LocalDate.now()
     val dateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru", "RU"))
     val periodText = if (selectedYear == today.year) {
@@ -84,6 +81,7 @@ fun ReportScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState())
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -149,13 +147,13 @@ fun ReportScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    ReportRow("Доход от продажи урожая", formatMoney(summary.harvestIncome), DarkGreen)
+                    ReportItem("Доход от продажи урожая", formatMoney(summary.harvestIncome), DarkGreen)
                     HorizontalDivider(color = CardBorder)
-                    ReportRow("Расходы на работы", formatMoney(summary.workExpenses), DangerRed)
-                    ReportRow("Расходы на лечение и удобрения", formatMoney(summary.treatmentFertilizerExpenses), DangerRed)
-                    ReportRow("Всего учтённых расходов", formatMoney(summary.totalExpenses), DangerRed)
+                    ReportItem("Расходы на работы", formatMoney(summary.workExpenses), DangerRed)
+                    ReportItem("Расходы на лечение и удобрения", formatMoney(summary.treatmentFertilizerExpenses), DangerRed)
+                    ReportItem("Всего учтённых расходов", formatMoney(summary.totalExpenses), DangerRed)
                 }
             }
 
@@ -173,12 +171,11 @@ fun ReportScreen(
                     if (isProfit) CardBorder else DangerRed.copy(alpha = 0.3f)
                 )
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = "Чистый результат",
@@ -188,20 +185,11 @@ fun ReportScreen(
                     )
                     Text(
                         text = formatMoney(summary.netResult),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
                         color = if (isProfit) DarkGreen else DangerRed
                     )
                 }
-            }
-
-            if (hasFutureRecords) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Внимание: есть записи с будущей датой — они не входят в отчёт до наступления этой даты.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DangerRed
-                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -211,26 +199,31 @@ fun ReportScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = SecondaryText
             )
+
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun ReportRow(
+private fun ReportItem(
     label: String,
     value: String,
     valueColor: androidx.compose.ui.graphics.Color
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = SecondaryText)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = SecondaryText
+        )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
             color = valueColor
         )
     }

@@ -264,7 +264,8 @@ private fun IrrigationFormDialog(
                 DatePickerField(
                     label = "Дата",
                     epochDay = dateEpochDay,
-                    onDateSelected = { dateEpochDay = it }
+                    onDateSelected = { dateEpochDay = it },
+                    allowFutureDates = false
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
