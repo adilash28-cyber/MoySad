@@ -103,7 +103,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "Мой сад",
+                text = "ADIL FARM",
                 style = MaterialTheme.typography.headlineLarge,
                 color = DarkGreen
             )
