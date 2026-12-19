@@ -1,0 +1,121 @@
+package com.moysad.app.domain.model
+
+/**
+ * Модели записей разделов с версионированием схемы (schemaVersion) для безопасных миграций.
+ */
+
+object SectionLimits {
+    const val MAX_RECORDS_PER_FIELD_LITE = 50
+    const val CURRENT_SCHEMA_VERSION = 1
+}
+
+/**
+ * 5.1. Полив — только дата и продолжительность в часах и минутах.
+ */
+data class IrrigationRecord(
+    val id: String = "",
+    val fieldId: String = "",
+    val dateEpochDay: Long = 0L,
+    val durationHours: Int = 0,
+    val durationMinutes: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+)
+
+/**
+ * 5.2. Работы — стоимость указывается за всю работу целиком.
+ */
+data class WorkRecord(
+    val id: String = "",
+    val fieldId: String = "",
+    val workType: String = "",
+    val dateEpochDay: Long = 0L,
+    val totalCost: Double = 0.0,
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+)
+
+enum class TreatmentFertilizerType(val title: String) {
+    TREATMENT("Лечение"),
+    FERTILIZER("Удобрение")
+}
+
+enum class MeasurementUnit(val shortLabel: String) {
+    LITERS("л"),
+    KILOGRAMS("кг")
+}
+
+/**
+ * 5.3. Лечение / Удобрение — один общий раздел с выбором типа.
+ */
+data class TreatmentFertilizerRecord(
+    val id: String = "",
+    val fieldId: String = "",
+    val type: String = TreatmentFertilizerType.TREATMENT.name,
+    val dateEpochDay: Long = 0L,
+    val productName: String = "",
+    val quantity: Double = 0.0,
+    val unit: String = MeasurementUnit.LITERS.name,
+    val cost: Double = 0.0,
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+)
+
+/**
+ * 5.4. Урожай (учёт продаж).
+ * Общая сумма = quantityKg * pricePerKg.
+ */
+data class HarvestSaleRecord(
+    val id: String = "",
+    val fieldId: String = "",
+    val productName: String = "",
+    val saleDateEpochDay: Long = 0L,
+    val quantityKg: Double = 0.0,
+    val pricePerKg: Double = 0.0,
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+) {
+    val totalAmount: Double
+        get() = quantityKg * pricePerKg
+}
+
+/**
+ * 5.5. Сводка отчёта (рассчитывается автоматически).
+ * Полив и планировщик в финансовые расходы не включаются.
+ */
+data class ReportSummary(
+    val year: Int,
+    val fieldId: String? = null, // null = общий отчёт по всему хозяйству
+    val harvestIncome: Double = 0.0,
+    val workExpenses: Double = 0.0,
+    val treatmentFertilizerExpenses: Double = 0.0
+) {
+    val totalExpenses: Double
+        get() = workExpenses + treatmentFertilizerExpenses
+
+    val netResult: Double
+        get() = harvestIncome - totalExpenses
+}
+
+/**
+ * 5.6. Планировщик.
+ * TODO: Уточнить у владельца проекта перед финализацией:
+ * - точный срок предварительного напоминания;
+ * - варианты повторения;
+ * - необходимость привязки задачи к конкретному полю.
+ */
+data class PlannerTask(
+    val id: String = "",
+    val title: String = "",
+    val dueDateEpochDay: Long = 0L,
+    val reminderMinutesBefore: Long? = null,
+    val note: String = "",
+    val isCompleted: Boolean = false,
+    val recurrenceRule: String? = null,
+    val fieldId: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+)
