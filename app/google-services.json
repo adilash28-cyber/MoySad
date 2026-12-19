@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "530152662305",
+    "project_id": "moysad-324eb",
+    "storage_bucket": "moysad-324eb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:530152662305:android:8378e8f6d0cd6973de4a60",
+        "android_client_info": {
+          "package_name": "com.moysad.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxVN40qDbgY0X-D9do1ROFMN7SujHTSyY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
