@@ -52,9 +52,12 @@ import com.moysad.app.domain.model.TreatmentFertilizerRecord
 import com.moysad.app.domain.model.TreatmentFertilizerType
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
+import com.moysad.app.ui.components.SectionTotalCard
 import com.moysad.app.ui.components.formatEpochDay
 import com.moysad.app.ui.components.formatMoney
 import com.moysad.app.ui.components.formatNumber
+import com.moysad.app.ui.components.parseDecimalInput
+import com.moysad.app.ui.components.toEditableNumberString
 import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.DangerRed
 import com.moysad.app.ui.theme.DarkGreen
@@ -63,6 +66,7 @@ import com.moysad.app.ui.theme.PrimaryGreen
 import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.SecondaryText
 import com.moysad.app.ui.theme.SurfaceWhite
+import java.math.BigDecimal
 import java.time.LocalDate
 
 @Composable
@@ -89,6 +93,9 @@ fun TreatmentFertilizerScreen(
     }
 
     val canAdd = records.size < SectionLimits.MAX_RECORDS_PER_FIELD_LITE
+    val totalCost = remember(records) {
+        records.fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }.toDouble()
+    }
 
     Scaffold(
         containerColor = LightBackground,
@@ -165,7 +172,7 @@ fun TreatmentFertilizerScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(records, key = { it.id }) { record ->
@@ -201,9 +208,15 @@ fun TreatmentFertilizerScreen(
                                         color = PrimaryText
                                     )
                                     Text(
-                                        text = "${formatEpochDay(record.dateEpochDay)} • ${formatNumber(record.quantity)} $unitLabel • ${formatMoney(record.cost)}",
+                                        text = "${formatEpochDay(record.dateEpochDay)} • ${formatNumber(record.quantity)} $unitLabel",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = SecondaryText
+                                    )
+                                    Text(
+                                        text = "Стоимость: ${formatMoney(record.cost)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = DangerRed
                                     )
                                     if (record.note.isNotBlank()) {
                                         Text(
@@ -224,6 +237,16 @@ fun TreatmentFertilizerScreen(
                         }
                     }
                 }
+            }
+
+            if (records.isNotEmpty()) {
+                SectionTotalCard(
+                    label = "Итого расходы:",
+                    amountText = formatMoney(totalCost),
+                    amountColor = DangerRed,
+                    backgroundColor = DangerRed.copy(alpha = 0.08f),
+                    modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
+                )
             }
         }
     }
@@ -282,8 +305,8 @@ private fun TreatmentFormDialog(
         mutableStateOf(initial?.dateEpochDay ?: LocalDate.now().toEpochDay())
     }
     var productName by remember { mutableStateOf(initial?.productName ?: "") }
-    var quantityText by remember { mutableStateOf(initial?.quantity?.let { if (it == 0.0) "" else it.toString() } ?: "") }
-    var costText by remember { mutableStateOf(initial?.cost?.let { if (it == 0.0) "" else it.toString() } ?: "") }
+    var quantityText by remember { mutableStateOf(toEditableNumberString(initial?.quantity)) }
+    var costText by remember { mutableStateOf(toEditableNumberString(initial?.cost)) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -317,7 +340,9 @@ private fun TreatmentFormDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = quantityText,
-                        onValueChange = { quantityText = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
+                        onValueChange = { input ->
+                            quantityText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
+                        },
                         label = { Text("Кол-во *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -333,7 +358,9 @@ private fun TreatmentFormDialog(
                 }
                 OutlinedTextField(
                     value = costText,
-                    onValueChange = { costText = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
+                    onValueChange = { input ->
+                        costText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
+                    },
                     label = { Text("Стоимость *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -358,8 +385,8 @@ private fun TreatmentFormDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val qty = quantityText.toDoubleOrNull()
-                    val cost = costText.toDoubleOrNull()
+                    val qty = parseDecimalInput(quantityText)
+                    val cost = parseDecimalInput(costText)
                     if (productName.isBlank()) {
                         errorText = "Введите название"
                         return@Button
@@ -368,7 +395,7 @@ private fun TreatmentFormDialog(
                         errorText = "Введите количество"
                         return@Button
                     }
-                    if (cost == null) {
+                    if (cost == null || cost < 0.0) {
                         errorText = "Введите стоимость"
                         return@Button
                     }

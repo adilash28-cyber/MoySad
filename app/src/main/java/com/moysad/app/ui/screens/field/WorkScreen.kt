@@ -49,8 +49,11 @@ import com.moysad.app.domain.model.SectionLimits
 import com.moysad.app.domain.model.WorkRecord
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
+import com.moysad.app.ui.components.SectionTotalCard
 import com.moysad.app.ui.components.formatEpochDay
 import com.moysad.app.ui.components.formatMoney
+import com.moysad.app.ui.components.parseDecimalInput
+import com.moysad.app.ui.components.toEditableNumberString
 import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.DangerRed
 import com.moysad.app.ui.theme.DarkGreen
@@ -59,6 +62,7 @@ import com.moysad.app.ui.theme.PrimaryGreen
 import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.SecondaryText
 import com.moysad.app.ui.theme.SurfaceWhite
+import java.math.BigDecimal
 import java.time.LocalDate
 
 @Composable
@@ -85,6 +89,9 @@ fun WorkScreen(
     }
 
     val canAdd = records.size < SectionLimits.MAX_RECORDS_PER_FIELD_LITE
+    val totalCost = remember(records) {
+        records.fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.totalCost)) }.toDouble()
+    }
 
     Scaffold(
         containerColor = LightBackground,
@@ -161,7 +168,7 @@ fun WorkScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(records, key = { it.id }) { record ->
@@ -189,11 +196,19 @@ fun WorkScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         color = PrimaryText
                                     )
-                                    Text(
-                                        text = "${formatEpochDay(record.dateEpochDay)} • ${formatMoney(record.totalCost)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = SecondaryText
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = formatEpochDay(record.dateEpochDay),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = SecondaryText
+                                        )
+                                        Text(
+                                            text = "• ${formatMoney(record.totalCost)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = DangerRed
+                                        )
+                                    }
                                     if (record.note.isNotBlank()) {
                                         Text(
                                             text = record.note,
@@ -213,6 +228,16 @@ fun WorkScreen(
                         }
                     }
                 }
+            }
+
+            if (records.isNotEmpty()) {
+                SectionTotalCard(
+                    label = "Итого расходы:",
+                    amountText = formatMoney(totalCost),
+                    amountColor = DangerRed,
+                    backgroundColor = DangerRed.copy(alpha = 0.08f),
+                    modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
+                )
             }
         }
     }
@@ -253,7 +278,7 @@ private fun WorkFormDialog(
     var dateEpochDay by remember {
         mutableStateOf(initial?.dateEpochDay ?: LocalDate.now().toEpochDay())
     }
-    var costText by remember { mutableStateOf(initial?.totalCost?.let { if (it == 0.0) "" else it.toString() } ?: "") }
+    var costText by remember { mutableStateOf(toEditableNumberString(initial?.totalCost)) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -277,7 +302,9 @@ private fun WorkFormDialog(
                 )
                 OutlinedTextField(
                     value = costText,
-                    onValueChange = { costText = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
+                    onValueChange = { input ->
+                        costText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
+                    },
                     label = { Text("Общая стоимость всей работы *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -302,12 +329,12 @@ private fun WorkFormDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val cost = costText.toDoubleOrNull()
+                    val cost = parseDecimalInput(costText)
                     if (workType.isBlank()) {
                         errorText = "Введите вид работы"
                         return@Button
                     }
-                    if (cost == null) {
+                    if (cost == null || cost < 0.0) {
                         errorText = "Введите общую стоимость"
                         return@Button
                     }

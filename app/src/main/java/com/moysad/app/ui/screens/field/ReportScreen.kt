@@ -38,7 +38,6 @@ import com.moysad.app.ui.theme.DangerRed
 import com.moysad.app.ui.theme.DarkGreen
 import com.moysad.app.ui.theme.LightBackground
 import com.moysad.app.ui.theme.LightGreen
-import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.SecondaryText
 import com.moysad.app.ui.theme.SurfaceWhite
 import com.moysad.app.ui.viewmodel.GardenUiState
@@ -62,6 +61,11 @@ fun ReportScreen(
             year = selectedYear,
             fieldId = if (showAllFarm) null else fieldId
         )
+    }
+
+    val hasFutureRecords = remember(uiState, selectedYear, showAllFarm, fieldId) {
+        selectedYear == LocalDate.now().year &&
+            uiState.hasFutureRecordsInCurrentYear(if (showAllFarm) null else fieldId)
     }
 
     val today = LocalDate.now()
@@ -149,19 +153,25 @@ fun ReportScreen(
                 ) {
                     ReportRow("Доход от продажи урожая", formatMoney(summary.harvestIncome), DarkGreen)
                     HorizontalDivider(color = CardBorder)
-                    ReportRow("Расходы на работы", formatMoney(summary.workExpenses), PrimaryText)
-                    ReportRow("Расходы на лечение и удобрения", formatMoney(summary.treatmentFertilizerExpenses), PrimaryText)
-                    ReportRow("Всего учтённых расходов", formatMoney(summary.totalExpenses), PrimaryText)
+                    ReportRow("Расходы на работы", formatMoney(summary.workExpenses), DangerRed)
+                    ReportRow("Расходы на лечение и удобрения", formatMoney(summary.treatmentFertilizerExpenses), DangerRed)
+                    ReportRow("Всего учтённых расходов", formatMoney(summary.totalExpenses), DangerRed)
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            val isProfit = summary.netResult >= 0
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = LightGreen),
-                border = BorderStroke(1.dp, CardBorder)
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isProfit) LightGreen else DangerRed.copy(alpha = 0.08f)
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (isProfit) CardBorder else DangerRed.copy(alpha = 0.3f)
+                )
             ) {
                 Row(
                     modifier = Modifier
@@ -174,15 +184,24 @@ fun ReportScreen(
                         text = "Чистый результат",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = DarkGreen
+                        color = if (isProfit) DarkGreen else DangerRed
                     )
                     Text(
                         text = formatMoney(summary.netResult),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (summary.netResult >= 0) DarkGreen else DangerRed
+                        color = if (isProfit) DarkGreen else DangerRed
                     )
                 }
+            }
+
+            if (hasFutureRecords) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Внимание: есть записи с будущей датой — они не входят в отчёт до наступления этой даты.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DangerRed
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))

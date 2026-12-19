@@ -47,9 +47,12 @@ import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.HarvestSaleRecord
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
+import com.moysad.app.ui.components.SectionTotalCard
 import com.moysad.app.ui.components.formatEpochDay
 import com.moysad.app.ui.components.formatMoney
 import com.moysad.app.ui.components.formatNumber
+import com.moysad.app.ui.components.parseDecimalInput
+import com.moysad.app.ui.components.toEditableNumberString
 import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.DangerRed
 import com.moysad.app.ui.theme.DarkGreen
@@ -59,6 +62,7 @@ import com.moysad.app.ui.theme.PrimaryGreen
 import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.SecondaryText
 import com.moysad.app.ui.theme.SurfaceWhite
+import java.math.BigDecimal
 import java.time.LocalDate
 
 @Composable
@@ -73,6 +77,12 @@ fun HarvestScreen(
     var editingRecord by remember { mutableStateOf<HarvestSaleRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var recordToDelete by remember { mutableStateOf<HarvestSaleRecord?>(null) }
+
+    val totalIncome = remember(records) {
+        records.fold(BigDecimal.ZERO) { acc, item ->
+            acc.add(BigDecimal.valueOf(item.quantityKg).multiply(BigDecimal.valueOf(item.pricePerKg)))
+        }.toDouble()
+    }
 
     Scaffold(
         containerColor = LightBackground
@@ -147,7 +157,7 @@ fun HarvestScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(records, key = { it.id }) { record ->
@@ -206,6 +216,16 @@ fun HarvestScreen(
                     }
                 }
             }
+
+            if (records.isNotEmpty()) {
+                SectionTotalCard(
+                    label = "Итого доход:",
+                    amountText = formatMoney(totalIncome),
+                    amountColor = DarkGreen,
+                    backgroundColor = LightGreen,
+                    modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
+                )
+            }
         }
     }
 
@@ -245,12 +265,14 @@ private fun HarvestFormDialog(
     var dateEpochDay by remember {
         mutableStateOf(initial?.saleDateEpochDay ?: LocalDate.now().toEpochDay())
     }
-    var qtyText by remember { mutableStateOf(initial?.quantityKg?.let { if (it == 0.0) "" else it.toString() } ?: "") }
-    var priceText by remember { mutableStateOf(initial?.pricePerKg?.let { if (it == 0.0) "" else it.toString() } ?: "") }
+    var qtyText by remember { mutableStateOf(toEditableNumberString(initial?.quantityKg)) }
+    var priceText by remember { mutableStateOf(toEditableNumberString(initial?.pricePerKg)) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val total = (qtyText.toDoubleOrNull() ?: 0.0) * (priceText.toDoubleOrNull() ?: 0.0)
+    val total = BigDecimal.valueOf(parseDecimalInput(qtyText) ?: 0.0)
+        .multiply(BigDecimal.valueOf(parseDecimalInput(priceText) ?: 0.0))
+        .toDouble()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -273,7 +295,9 @@ private fun HarvestFormDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = qtyText,
-                        onValueChange = { qtyText = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
+                        onValueChange = { input ->
+                            qtyText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
+                        },
                         label = { Text("Кол-во, кг *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -281,7 +305,9 @@ private fun HarvestFormDialog(
                     )
                     OutlinedTextField(
                         value = priceText,
-                        onValueChange = { priceText = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
+                        onValueChange = { input ->
+                            priceText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
+                        },
                         label = { Text("Цена за 1 кг *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -318,8 +344,8 @@ private fun HarvestFormDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val qty = qtyText.toDoubleOrNull()
-                    val price = priceText.toDoubleOrNull()
+                    val qty = parseDecimalInput(qtyText)
+                    val price = parseDecimalInput(priceText)
                     if (productName.isBlank()) {
                         errorText = "Введите название продукта"
                         return@Button

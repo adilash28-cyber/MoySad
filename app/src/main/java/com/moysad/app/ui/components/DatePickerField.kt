@@ -1,13 +1,21 @@
 package com.moysad.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -18,11 +26,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.PrimaryGreen
 import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.SecondaryText
+import java.math.BigDecimal
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -32,23 +47,105 @@ import java.util.Locale
 private val ruDateFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru", "RU"))
 
+private val commaSymbols = DecimalFormatSymbols(Locale.US).apply {
+    groupingSeparator = ','
+    decimalSeparator = '.'
+}
+
 fun formatEpochDay(epochDay: Long): String {
     return LocalDate.ofEpochDay(epochDay).format(ruDateFormatter)
 }
 
+/**
+ * Единое форматирование денежных сумм с запятыми между разрядами:
+ * 1000 -> "1,000", 1000000 -> "1,000,000", 1250.5 -> "1,250.50"
+ */
 fun formatMoney(value: Double): String {
-    return if (value % 1.0 == 0.0) {
-        String.format(Locale("ru", "RU"), "%,.0f", value)
-    } else {
-        String.format(Locale("ru", "RU"), "%,.2f", value)
-    }
+    val pattern = if (value % 1.0 == 0.0) "#,##0" else "#,##0.00"
+    return DecimalFormat(pattern, commaSymbols).format(value)
 }
 
+/**
+ * Единое форматирование количеств с запятыми между разрядами.
+ */
 fun formatNumber(value: Double): String {
-    return if (value % 1.0 == 0.0) {
-        String.format(Locale("ru", "RU"), "%.0f", value)
-    } else {
-        String.format(Locale("ru", "RU"), "%.2f", value)
+    val pattern = if (value % 1.0 == 0.0) "#,##0" else "#,##0.##"
+    return DecimalFormat(pattern, commaSymbols).format(value)
+}
+
+fun formatInt(value: Int): String {
+    return DecimalFormat("#,##0", commaSymbols).format(value)
+}
+
+/**
+ * Преобразование числа для поля редактирования без научной записи (например 1000000, а не 1.0E6).
+ */
+fun toEditableNumberString(value: Double?): String {
+    if (value == null || value == 0.0) return ""
+    return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+}
+
+/**
+ * Надёжный разбор введённой суммы/числа:
+ * - "20,000" -> 20000.0
+ * - "20 000" -> 20000.0
+ * - "1,000,000" -> 1000000.0
+ * - "150.5" -> 150.5
+ */
+fun parseDecimalInput(raw: String): Double? {
+    val cleaned = raw.trim().replace(" ", "").replace("\u00A0", "")
+    if (cleaned.isEmpty()) return null
+
+    // Если есть и запятые, и точки — считаем запятые разделителями тысяч.
+    val normalized = when {
+        cleaned.contains(',') && cleaned.contains('.') -> cleaned.replace(",", "")
+        cleaned.count { it == ',' } > 1 -> cleaned.replace(",", "")
+        cleaned.contains(',') && cleaned.substringAfter(',').length == 3 && cleaned.substringBefore(',').isNotEmpty() -> {
+            cleaned.replace(",", "")
+        }
+        cleaned.contains(',') -> cleaned.replace(',', '.')
+        else -> cleaned
+    }
+    return normalized.toDoubleOrNull()
+}
+
+/**
+ * Карточка итоговой суммы раздела (расход — красным, доход — зелёным).
+ */
+@Composable
+fun SectionTotalCard(
+    label: String,
+    amountText: String,
+    amountColor: Color,
+    backgroundColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = backgroundColor),
+        border = BorderStroke(1.dp, amountColor.copy(alpha = 0.25f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = PrimaryText
+            )
+            Text(
+                text = amountText,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = amountColor
+            )
+        }
     }
 }
 

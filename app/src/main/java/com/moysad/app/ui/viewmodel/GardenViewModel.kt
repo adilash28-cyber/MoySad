@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -50,6 +51,23 @@ data class GardenUiState(
     fun harvestForField(fieldId: String): List<HarvestSaleRecord> =
         harvestRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.saleDateEpochDay }
 
+    fun totalWorkCost(fieldId: String): Double =
+        worksForField(fieldId)
+            .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.totalCost)) }
+            .toDouble()
+
+    fun totalTreatmentCost(fieldId: String): Double =
+        treatmentsForField(fieldId)
+            .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }
+            .toDouble()
+
+    fun totalHarvestIncome(fieldId: String): Double =
+        harvestForField(fieldId)
+            .fold(BigDecimal.ZERO) { acc, item ->
+                acc.add(BigDecimal.valueOf(item.quantityKg).multiply(BigDecimal.valueOf(item.pricePerKg)))
+            }
+            .toDouble()
+
     fun availableReportYears(): List<Int> {
         val currentYear = LocalDate.now().year
         val years = mutableSetOf(currentYear)
@@ -59,6 +77,9 @@ data class GardenUiState(
         return years.sortedDescending()
     }
 
+    /**
+     * Точный расчёт отчёта с использованием BigDecimal по всем записям выбранного года и поля.
+     */
     fun buildReport(year: Int, fieldId: String?): ReportSummary {
         val today = LocalDate.now()
         val start = LocalDate.of(year, 1, 1).toEpochDay()
@@ -66,15 +87,20 @@ data class GardenUiState(
 
         val harvestIncome = harvestRecords
             .filter { (fieldId == null || it.fieldId == fieldId) && it.saleDateEpochDay in start..end }
-            .sumOf { it.totalAmount }
+            .fold(BigDecimal.ZERO) { acc, item ->
+                acc.add(BigDecimal.valueOf(item.quantityKg).multiply(BigDecimal.valueOf(item.pricePerKg)))
+            }
+            .toDouble()
 
         val workExpenses = workRecords
             .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
-            .sumOf { it.totalCost }
+            .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.totalCost)) }
+            .toDouble()
 
         val treatmentExpenses = treatmentRecords
             .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
-            .sumOf { it.cost }
+            .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }
+            .toDouble()
 
         return ReportSummary(
             year = year,
@@ -83,6 +109,15 @@ data class GardenUiState(
             workExpenses = workExpenses,
             treatmentFertilizerExpenses = treatmentExpenses
         )
+    }
+
+    fun hasFutureRecordsInCurrentYear(fieldId: String?): Boolean {
+        val today = LocalDate.now()
+        val tomorrow = today.toEpochDay() + 1
+        val endOfYear = LocalDate.of(today.year, 12, 31).toEpochDay()
+        return workRecords.any { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in tomorrow..endOfYear } ||
+            treatmentRecords.any { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in tomorrow..endOfYear } ||
+            harvestRecords.any { (fieldId == null || it.fieldId == fieldId) && it.saleDateEpochDay in tomorrow..endOfYear }
     }
 }
 

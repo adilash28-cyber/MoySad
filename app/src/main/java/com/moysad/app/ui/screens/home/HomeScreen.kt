@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.Field
 import com.moysad.app.ui.components.ConfirmDeleteDialog
+import com.moysad.app.ui.components.formatInt
+import com.moysad.app.ui.components.formatNumber
 import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.DangerRed
 import com.moysad.app.ui.theme.DarkGreen
@@ -263,8 +265,8 @@ private fun FieldCard(
                 )
 
                 val details = buildList {
-                    field.areaHectares?.let { add("$it га") }
-                    field.treeCount?.let { add("$it дер.") }
+                    field.areaHectares?.let { add("${formatNumber(it)} га") }
+                    field.treeCount?.let { add("${formatInt(it)} дер.") }
                 }.joinToString(" • ")
 
                 if (details.isNotEmpty()) {
