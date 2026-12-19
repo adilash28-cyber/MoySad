@@ -11,7 +11,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moysad.app.domain.model.FieldSection
 import com.moysad.app.ui.screens.field.FieldDetailScreen
-import com.moysad.app.ui.screens.field.SectionPlaceholderScreen
+import com.moysad.app.ui.screens.field.HarvestScreen
+import com.moysad.app.ui.screens.field.IrrigationScreen
+import com.moysad.app.ui.screens.field.PlannerScreen
+import com.moysad.app.ui.screens.field.ReportScreen
+import com.moysad.app.ui.screens.field.TreatmentFertilizerScreen
+import com.moysad.app.ui.screens.field.WorkScreen
 import com.moysad.app.ui.screens.home.HomeScreen
 import com.moysad.app.ui.viewmodel.GardenViewModel
 
@@ -40,6 +45,9 @@ fun MoySadNavGraph(
                 uiState = uiState,
                 onCreateField = { name, area, trees ->
                     viewModel.createField(name, area, trees)
+                },
+                onDeleteField = { fieldId ->
+                    viewModel.deleteField(fieldId)
                 },
                 onOpenField = { fieldId ->
                     viewModel.selectField(fieldId)
@@ -84,11 +92,65 @@ fun MoySadNavGraph(
             val field = uiState.fields.firstOrNull { it.id == fieldId } ?: return@composable
             val section = FieldSection.entries.firstOrNull { it.routeKey == sectionKey } ?: return@composable
 
-            SectionPlaceholderScreen(
-                fieldName = field.name,
-                section = section,
-                onBack = { navController.popBackStack() }
-            )
+            when (section) {
+                FieldSection.IRRIGATION -> IrrigationScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.irrigationForField(field.id),
+                    errorMessage = uiState.errorMessage,
+                    onClearError = { viewModel.clearError() },
+                    onSave = { viewModel.saveIrrigation(it) },
+                    onDelete = { viewModel.deleteIrrigation(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.WORK -> WorkScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.worksForField(field.id),
+                    errorMessage = uiState.errorMessage,
+                    onClearError = { viewModel.clearError() },
+                    onSave = { viewModel.saveWork(it) },
+                    onDelete = { viewModel.deleteWork(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.TREATMENT_FERTILIZER -> TreatmentFertilizerScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.treatmentsForField(field.id),
+                    errorMessage = uiState.errorMessage,
+                    onClearError = { viewModel.clearError() },
+                    onSave = { viewModel.saveTreatment(it) },
+                    onDelete = { viewModel.deleteTreatment(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.HARVEST -> HarvestScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.harvestForField(field.id),
+                    onSave = { viewModel.saveHarvest(it) },
+                    onDelete = { viewModel.deleteHarvest(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.REPORT -> ReportScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    uiState = uiState,
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.PLANNER -> PlannerScreen(
+                    fieldName = field.name,
+                    tasks = uiState.plannerTasks,
+                    onSave = { viewModel.saveTask(it) },
+                    onToggleComplete = { viewModel.toggleTaskCompleted(it) },
+                    onDelete = { viewModel.deleteTask(it) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
     }
 }

@@ -1,71 +1,140 @@
 package com.moysad.app.ui.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.moysad.app.data.local.LocalGardenSnapshot
+import com.moysad.app.data.local.LocalGardenStorage
 import com.moysad.app.data.repository.AuthRepository
 import com.moysad.app.data.repository.GardenRepository
 import com.moysad.app.domain.model.Field
+import com.moysad.app.domain.model.HarvestSaleRecord
+import com.moysad.app.domain.model.IrrigationRecord
+import com.moysad.app.domain.model.PlannerTask
+import com.moysad.app.domain.model.ReportSummary
+import com.moysad.app.domain.model.SectionLimits
+import com.moysad.app.domain.model.TreatmentFertilizerRecord
+import com.moysad.app.domain.model.WorkRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.UUID
 
 data class GardenUiState(
     val fields: List<Field> = emptyList(),
+    val irrigationRecords: List<IrrigationRecord> = emptyList(),
+    val workRecords: List<WorkRecord> = emptyList(),
+    val treatmentRecords: List<TreatmentFertilizerRecord> = emptyList(),
+    val harvestRecords: List<HarvestSaleRecord> = emptyList(),
+    val plannerTasks: List<PlannerTask> = emptyList(),
     val selectedFieldId: String? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val isCloudConnected: Boolean = false
 ) {
-    val selectedField: Field?
-        get() = fields.firstOrNull { it.id == selectedFieldId }
-
     val canCreateMoreFields: Boolean
         get() = fields.size < Field.MAX_FIELDS_LITE
+
+    fun irrigationForField(fieldId: String): List<IrrigationRecord> =
+        irrigationRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
+
+    fun worksForField(fieldId: String): List<WorkRecord> =
+        workRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
+
+    fun treatmentsForField(fieldId: String): List<TreatmentFertilizerRecord> =
+        treatmentRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
+
+    fun harvestForField(fieldId: String): List<HarvestSaleRecord> =
+        harvestRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.saleDateEpochDay }
+
+    fun availableReportYears(): List<Int> {
+        val currentYear = LocalDate.now().year
+        val years = mutableSetOf(currentYear)
+        workRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
+        treatmentRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
+        harvestRecords.forEach { years.add(LocalDate.ofEpochDay(it.saleDateEpochDay).year) }
+        return years.sortedDescending()
+    }
+
+    fun buildReport(year: Int, fieldId: String?): ReportSummary {
+        val today = LocalDate.now()
+        val start = LocalDate.of(year, 1, 1).toEpochDay()
+        val end = if (year == today.year) today.toEpochDay() else LocalDate.of(year, 12, 31).toEpochDay()
+
+        val harvestIncome = harvestRecords
+            .filter { (fieldId == null || it.fieldId == fieldId) && it.saleDateEpochDay in start..end }
+            .sumOf { it.totalAmount }
+
+        val workExpenses = workRecords
+            .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+            .sumOf { it.totalCost }
+
+        val treatmentExpenses = treatmentRecords
+            .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+            .sumOf { it.cost }
+
+        return ReportSummary(
+            year = year,
+            fieldId = fieldId,
+            harvestIncome = harvestIncome,
+            workExpenses = workExpenses,
+            treatmentFertilizerExpenses = treatmentExpenses
+        )
+    }
 }
 
 class GardenViewModel(
-    private val authRepository: AuthRepository = AuthRepository(),
-    private val gardenRepository: GardenRepository = GardenRepository()
-) : ViewModel() {
+    application: Application
+) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(
-        GardenUiState(
-            isCloudConnected = gardenRepository.isCloudAvailable && authRepository.currentUserId != null
-        )
-    )
+    private val localStorage = LocalGardenStorage(application.applicationContext)
+    private val authRepository = AuthRepository()
+    private val gardenRepository = GardenRepository()
+
+    private val _uiState = MutableStateFlow(GardenUiState())
     val uiState: StateFlow<GardenUiState> = _uiState.asStateFlow()
 
     init {
-        loadFieldsIfSignedIn()
-    }
-
-    fun loadFieldsIfSignedIn() {
-        val uid = authRepository.currentUserId ?: return
-        if (!gardenRepository.isCloudAvailable) return
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, isCloudConnected = true) }
-            gardenRepository.getFields(uid)
-                .onSuccess { fields ->
-                    _uiState.update { state ->
-                        state.copy(
-                            fields = fields,
-                            selectedFieldId = state.selectedFieldId ?: fields.firstOrNull()?.id,
-                            isLoading = false
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = error.message)
-                    }
-                }
+        val snapshot = localStorage.load()
+        _uiState.update {
+            it.copy(
+                fields = snapshot.fields,
+                irrigationRecords = snapshot.irrigation,
+                workRecords = snapshot.works,
+                treatmentRecords = snapshot.treatments,
+                harvestRecords = snapshot.harvestSales,
+                plannerTasks = snapshot.tasks,
+                selectedFieldId = snapshot.fields.firstOrNull()?.id,
+                isCloudConnected = gardenRepository.isCloudAvailable && authRepository.currentUserId != null
+            )
         }
     }
 
+    private fun persistLocal(state: GardenUiState) {
+        localStorage.save(
+            LocalGardenSnapshot(
+                fields = state.fields,
+                irrigation = state.irrigationRecords,
+                works = state.workRecords,
+                treatments = state.treatmentRecords,
+                harvestSales = state.harvestRecords,
+                tasks = state.plannerTasks
+            )
+        )
+    }
+
+    private fun updateAndPersist(transform: (GardenUiState) -> GardenUiState) {
+        _uiState.update { current ->
+            val next = transform(current)
+            persistLocal(next)
+            next
+        }
+    }
+
+    // --- Поля ---
     fun createField(name: String, areaHectares: Double?, treeCount: Int?) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) {
@@ -79,46 +148,23 @@ class GardenViewModel(
             return
         }
 
+        val newField = Field(
+            id = UUID.randomUUID().toString(),
+            name = trimmedName,
+            areaHectares = areaHectares,
+            treeCount = treeCount
+        )
+        updateAndPersist { state ->
+            state.copy(
+                fields = state.fields + newField,
+                selectedFieldId = newField.id,
+                errorMessage = null
+            )
+        }
+
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-                val newField = Field(
-                    name = trimmedName,
-                    areaHectares = areaHectares,
-                    treeCount = treeCount
-                )
-                gardenRepository.saveField(uid, newField)
-                    .onSuccess { saved ->
-                        _uiState.update { state ->
-                            state.copy(
-                                fields = state.fields + saved,
-                                selectedFieldId = saved.id,
-                                isLoading = false
-                            )
-                        }
-                    }
-                    .onFailure { error ->
-                        _uiState.update {
-                            it.copy(isLoading = false, errorMessage = error.message)
-                        }
-                    }
-            }
-        } else {
-            // Локальный режим до подключения google-services.json
-            val localField = Field(
-                id = UUID.randomUUID().toString(),
-                name = trimmedName,
-                areaHectares = areaHectares,
-                treeCount = treeCount
-            )
-            _uiState.update { state ->
-                state.copy(
-                    fields = state.fields + localField,
-                    selectedFieldId = localField.id,
-                    errorMessage = null
-                )
-            }
+            viewModelScope.launch { gardenRepository.saveField(uid, newField) }
         }
     }
 
@@ -127,31 +173,169 @@ class GardenViewModel(
     }
 
     fun deleteField(fieldId: String) {
+        updateAndPersist { state ->
+            val updatedFields = state.fields.filterNot { it.id == fieldId }
+            state.copy(
+                fields = updatedFields,
+                irrigationRecords = state.irrigationRecords.filterNot { it.fieldId == fieldId },
+                workRecords = state.workRecords.filterNot { it.fieldId == fieldId },
+                treatmentRecords = state.treatmentRecords.filterNot { it.fieldId == fieldId },
+                harvestRecords = state.harvestRecords.filterNot { it.fieldId == fieldId },
+                plannerTasks = state.plannerTasks.filterNot { it.fieldId == fieldId },
+                selectedFieldId = if (state.selectedFieldId == fieldId) {
+                    updatedFields.firstOrNull()?.id
+                } else {
+                    state.selectedFieldId
+                }
+            )
+        }
+
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch {
-                gardenRepository.deleteField(uid, fieldId)
-                    .onSuccess {
-                        removeFieldLocally(fieldId)
-                    }
-                    .onFailure { error ->
-                        _uiState.update { it.copy(errorMessage = error.message) }
-                    }
-            }
-        } else {
-            removeFieldLocally(fieldId)
+            viewModelScope.launch { gardenRepository.deleteField(uid, fieldId) }
         }
     }
 
-    private fun removeFieldLocally(fieldId: String) {
-        _uiState.update { state ->
-            val updated = state.fields.filterNot { it.id == fieldId }
-            val nextSelected = if (state.selectedFieldId == fieldId) {
-                updated.firstOrNull()?.id
-            } else {
-                state.selectedFieldId
+    // --- 5.1. Полив (макс 50 на поле) ---
+    fun saveIrrigation(record: IrrigationRecord) {
+        val isNew = record.id.isBlank()
+        if (isNew && _uiState.value.irrigationForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
+            _uiState.update {
+                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей полива на поле.")
             }
-            state.copy(fields = updated, selectedFieldId = nextSelected)
+            return
+        }
+        val saved = record.copy(
+            id = if (isNew) UUID.randomUUID().toString() else record.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        updateAndPersist { state ->
+            val list = if (isNew) {
+                state.irrigationRecords + saved
+            } else {
+                state.irrigationRecords.map { if (it.id == saved.id) saved else it }
+            }
+            state.copy(irrigationRecords = list, errorMessage = null)
+        }
+    }
+
+    fun deleteIrrigation(id: String) {
+        updateAndPersist { state ->
+            state.copy(irrigationRecords = state.irrigationRecords.filterNot { it.id == id })
+        }
+    }
+
+    // --- 5.2. Работы (макс 50 на поле) ---
+    fun saveWork(record: WorkRecord) {
+        val isNew = record.id.isBlank()
+        if (isNew && _uiState.value.worksForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
+            _uiState.update {
+                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей работ на поле.")
+            }
+            return
+        }
+        val saved = record.copy(
+            id = if (isNew) UUID.randomUUID().toString() else record.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        updateAndPersist { state ->
+            val list = if (isNew) {
+                state.workRecords + saved
+            } else {
+                state.workRecords.map { if (it.id == saved.id) saved else it }
+            }
+            state.copy(workRecords = list, errorMessage = null)
+        }
+    }
+
+    fun deleteWork(id: String) {
+        updateAndPersist { state ->
+            state.copy(workRecords = state.workRecords.filterNot { it.id == id })
+        }
+    }
+
+    // --- 5.3. Лечение / Удобрение (макс 50 на поле) ---
+    fun saveTreatment(record: TreatmentFertilizerRecord) {
+        val isNew = record.id.isBlank()
+        if (isNew && _uiState.value.treatmentsForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
+            _uiState.update {
+                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей на поле.")
+            }
+            return
+        }
+        val saved = record.copy(
+            id = if (isNew) UUID.randomUUID().toString() else record.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        updateAndPersist { state ->
+            val list = if (isNew) {
+                state.treatmentRecords + saved
+            } else {
+                state.treatmentRecords.map { if (it.id == saved.id) saved else it }
+            }
+            state.copy(treatmentRecords = list, errorMessage = null)
+        }
+    }
+
+    fun deleteTreatment(id: String) {
+        updateAndPersist { state ->
+            state.copy(treatmentRecords = state.treatmentRecords.filterNot { it.id == id })
+        }
+    }
+
+    // --- 5.4. Урожай (продажи) ---
+    fun saveHarvest(record: HarvestSaleRecord) {
+        val isNew = record.id.isBlank()
+        val saved = record.copy(
+            id = if (isNew) UUID.randomUUID().toString() else record.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        updateAndPersist { state ->
+            val list = if (isNew) {
+                state.harvestRecords + saved
+            } else {
+                state.harvestRecords.map { if (it.id == saved.id) saved else it }
+            }
+            state.copy(harvestRecords = list, errorMessage = null)
+        }
+    }
+
+    fun deleteHarvest(id: String) {
+        updateAndPersist { state ->
+            state.copy(harvestRecords = state.harvestRecords.filterNot { it.id == id })
+        }
+    }
+
+    // --- 5.6. Планировщик (без лимита) ---
+    fun saveTask(task: PlannerTask) {
+        val isNew = task.id.isBlank()
+        val saved = task.copy(
+            id = if (isNew) UUID.randomUUID().toString() else task.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        updateAndPersist { state ->
+            val list = if (isNew) {
+                state.plannerTasks + saved
+            } else {
+                state.plannerTasks.map { if (it.id == saved.id) saved else it }
+            }
+            state.copy(plannerTasks = list, errorMessage = null)
+        }
+    }
+
+    fun toggleTaskCompleted(id: String) {
+        updateAndPersist { state ->
+            state.copy(
+                plannerTasks = state.plannerTasks.map {
+                    if (it.id == id) it.copy(isCompleted = !it.isCompleted, updatedAt = System.currentTimeMillis()) else it
+                }
+            )
+        }
+    }
+
+    fun deleteTask(id: String) {
+        updateAndPersist { state ->
+            state.copy(plannerTasks = state.plannerTasks.filterNot { it.id == id })
         }
     }
 

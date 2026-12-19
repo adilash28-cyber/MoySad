@@ -1,0 +1,353 @@
+package com.moysad.app.ui.screens.field
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.moysad.app.domain.model.HarvestSaleRecord
+import com.moysad.app.ui.components.ConfirmDeleteDialog
+import com.moysad.app.ui.components.DatePickerField
+import com.moysad.app.ui.components.formatEpochDay
+import com.moysad.app.ui.components.formatMoney
+import com.moysad.app.ui.components.formatNumber
+import com.moysad.app.ui.theme.CardBorder
+import com.moysad.app.ui.theme.DangerRed
+import com.moysad.app.ui.theme.DarkGreen
+import com.moysad.app.ui.theme.LightBackground
+import com.moysad.app.ui.theme.LightGreen
+import com.moysad.app.ui.theme.PrimaryGreen
+import com.moysad.app.ui.theme.PrimaryText
+import com.moysad.app.ui.theme.SecondaryText
+import com.moysad.app.ui.theme.SurfaceWhite
+import java.time.LocalDate
+
+@Composable
+fun HarvestScreen(
+    fieldId: String,
+    fieldName: String,
+    records: List<HarvestSaleRecord>,
+    onSave: (HarvestSaleRecord) -> Unit,
+    onDelete: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    var editingRecord by remember { mutableStateOf<HarvestSaleRecord?>(null) }
+    var showForm by remember { mutableStateOf(false) }
+    var recordToDelete by remember { mutableStateOf<HarvestSaleRecord?>(null) }
+
+    Scaffold(
+        containerColor = LightBackground
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 20.dp)
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Назад",
+                        tint = DarkGreen
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Урожай",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = DarkGreen
+                    )
+                    Text(
+                        text = fieldName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = {
+                    editingRecord = null
+                    showForm = true
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Icon(imageVector = Icons.Default.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = "Добавить")
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (records.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Продаж урожая пока нет",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SecondaryText
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(records, key = { it.id }) { record ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    editingRecord = record
+                                    showForm = true
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                            border = BorderStroke(1.dp, CardBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = record.productName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PrimaryText
+                                    )
+                                    Text(
+                                        text = "${formatEpochDay(record.saleDateEpochDay)} • ${formatNumber(record.quantityKg)} кг × ${formatMoney(record.pricePerKg)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = SecondaryText
+                                    )
+                                    Text(
+                                        text = "Итого: ${formatMoney(record.totalAmount)}",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = DarkGreen
+                                    )
+                                    if (record.note.isNotBlank()) {
+                                        Text(
+                                            text = record.note,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { recordToDelete = record }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = "Удалить",
+                                        tint = DangerRed.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showForm) {
+        HarvestFormDialog(
+            fieldId = fieldId,
+            initial = editingRecord,
+            onDismiss = { showForm = false },
+            onSave = {
+                onSave(it)
+                showForm = false
+            }
+        )
+    }
+
+    recordToDelete?.let { record ->
+        ConfirmDeleteDialog(
+            title = "Удалить продажу?",
+            message = "Запись «${record.productName}» будет удалена.",
+            onDismiss = { recordToDelete = null },
+            onConfirmDelete = {
+                onDelete(record.id)
+                recordToDelete = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun HarvestFormDialog(
+    fieldId: String,
+    initial: HarvestSaleRecord?,
+    onDismiss: () -> Unit,
+    onSave: (HarvestSaleRecord) -> Unit
+) {
+    var productName by remember { mutableStateOf(initial?.productName ?: "") }
+    var dateEpochDay by remember {
+        mutableStateOf(initial?.saleDateEpochDay ?: LocalDate.now().toEpochDay())
+    }
+    var qtyText by remember { mutableStateOf(initial?.quantityKg?.let { if (it == 0.0) "" else it.toString() } ?: "") }
+    var priceText by remember { mutableStateOf(initial?.pricePerKg?.let { if (it == 0.0) "" else it.toString() } ?: "") }
+    var note by remember { mutableStateOf(initial?.note ?: "") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    val total = (qtyText.toDoubleOrNull() ?: 0.0) * (priceText.toDoubleOrNull() ?: 0.0)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        title = { Text(if (initial == null) "Новая продажа урожая" else "Редактировать продажу") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = productName,
+                    onValueChange = { productName = it },
+                    label = { Text("Название продукта *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DatePickerField(
+                    label = "Дата продажи",
+                    epochDay = dateEpochDay,
+                    onDateSelected = { dateEpochDay = it }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = qtyText,
+                        onValueChange = { qtyText = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Кол-во, кг *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Цена за 1 кг *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LightGreen)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(text = "Общая сумма:", color = DarkGreen, fontWeight = FontWeight.Medium)
+                    Text(text = formatMoney(total), color = DarkGreen, fontWeight = FontWeight.Bold)
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Примечание (необязательно)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                errorText?.let {
+                    Text(text = it, color = DangerRed, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена", color = SecondaryText)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val qty = qtyText.toDoubleOrNull()
+                    val price = priceText.toDoubleOrNull()
+                    if (productName.isBlank()) {
+                        errorText = "Введите название продукта"
+                        return@Button
+                    }
+                    if (qty == null || qty <= 0.0) {
+                        errorText = "Введите количество в кг"
+                        return@Button
+                    }
+                    if (price == null || price < 0.0) {
+                        errorText = "Введите цену за 1 кг"
+                        return@Button
+                    }
+                    onSave(
+                        HarvestSaleRecord(
+                            id = initial?.id ?: "",
+                            fieldId = fieldId,
+                            productName = productName.trim(),
+                            saleDateEpochDay = dateEpochDay,
+                            quantityKg = qty,
+                            pricePerKg = price,
+                            note = note.trim()
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+            ) {
+                Text("Сохранить")
+            }
+        }
+    )
+}

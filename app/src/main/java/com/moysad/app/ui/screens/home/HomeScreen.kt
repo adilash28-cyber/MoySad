@@ -21,12 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -44,7 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.Field
+import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.theme.CardBorder
+import com.moysad.app.ui.theme.DangerRed
 import com.moysad.app.ui.theme.DarkGreen
 import com.moysad.app.ui.theme.LightBackground
 import com.moysad.app.ui.theme.LightGreen
@@ -61,10 +65,12 @@ import java.util.Locale
 fun HomeScreen(
     uiState: GardenUiState,
     onCreateField: (name: String, areaHectares: Double?, treeCount: Int?) -> Unit,
+    onDeleteField: (String) -> Unit,
     onOpenField: (String) -> Unit,
     onClearError: () -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var fieldToDelete by remember { mutableStateOf<Field?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val formattedDate = remember {
@@ -178,7 +184,8 @@ fun HomeScreen(
                     items(uiState.fields, key = { it.id }) { field ->
                         FieldCard(
                             field = field,
-                            onClick = { onOpenField(field.id) }
+                            onClick = { onOpenField(field.id) },
+                            onDeleteClick = { fieldToDelete = field }
                         )
                     }
                 }
@@ -195,12 +202,25 @@ fun HomeScreen(
             }
         )
     }
+
+    fieldToDelete?.let { field ->
+        ConfirmDeleteDialog(
+            title = "Удалить поле?",
+            message = "Поле «${field.name}» и все его записи будут удалены.",
+            onDismiss = { fieldToDelete = null },
+            onConfirmDelete = {
+                onDeleteField(field.id)
+                fieldToDelete = null
+            }
+        )
+    }
 }
 
 @Composable
 private fun FieldCard(
     field: Field,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -214,7 +234,7 @@ private fun FieldCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -255,6 +275,14 @@ private fun FieldCard(
                         color = SecondaryText
                     )
                 }
+            }
+
+            IconButton(onClick = onDeleteClick) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = "Удалить поле",
+                    tint = DangerRed.copy(alpha = 0.8f)
+                )
             }
 
             Icon(
