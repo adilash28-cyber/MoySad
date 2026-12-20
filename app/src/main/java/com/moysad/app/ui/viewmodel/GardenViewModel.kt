@@ -10,6 +10,7 @@ import com.moysad.app.data.repository.GardenRepository
 import com.moysad.app.domain.model.Field
 import com.moysad.app.domain.model.HarvestSaleRecord
 import com.moysad.app.domain.model.IrrigationRecord
+import com.moysad.app.domain.model.OtherExpenseRecord
 import com.moysad.app.domain.model.PlannerTask
 import com.moysad.app.domain.model.ReportSummary
 import com.moysad.app.domain.model.SectionLimits
@@ -29,6 +30,7 @@ data class GardenUiState(
     val irrigationRecords: List<IrrigationRecord> = emptyList(),
     val workRecords: List<WorkRecord> = emptyList(),
     val treatmentRecords: List<TreatmentFertilizerRecord> = emptyList(),
+    val otherExpenseRecords: List<OtherExpenseRecord> = emptyList(),
     val harvestRecords: List<HarvestSaleRecord> = emptyList(),
     val plannerTasks: List<PlannerTask> = emptyList(),
     val selectedFieldId: String? = null,
@@ -44,6 +46,9 @@ data class GardenUiState(
 
     fun worksForField(fieldId: String): List<WorkRecord> =
         workRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
+
+    fun otherExpensesForField(fieldId: String): List<OtherExpenseRecord> =
+        otherExpenseRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
 
     fun treatmentsForField(fieldId: String): List<TreatmentFertilizerRecord> =
         treatmentRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
@@ -73,6 +78,7 @@ data class GardenUiState(
         val years = mutableSetOf(currentYear)
         workRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         treatmentRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
+        otherExpenseRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         harvestRecords.forEach { years.add(LocalDate.ofEpochDay(it.saleDateEpochDay).year) }
         return years.sortedDescending()
     }
@@ -102,12 +108,18 @@ data class GardenUiState(
             .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }
             .toDouble()
 
+        val otherExpenses = otherExpenseRecords
+            .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+            .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }
+            .toDouble()
+
         return ReportSummary(
             year = year,
             fieldId = fieldId,
             harvestIncome = harvestIncome,
             workExpenses = workExpenses,
-            treatmentFertilizerExpenses = treatmentExpenses
+            treatmentFertilizerExpenses = treatmentExpenses,
+            otherExpenses = otherExpenses
         )
     }
 
@@ -140,6 +152,7 @@ class GardenViewModel(
                 irrigationRecords = snapshot.irrigation,
                 workRecords = snapshot.works,
                 treatmentRecords = snapshot.treatments,
+                otherExpenseRecords = snapshot.otherExpenses,
                 harvestRecords = snapshot.harvestSales,
                 plannerTasks = snapshot.tasks,
                 selectedFieldId = snapshot.fields.firstOrNull()?.id,
@@ -155,6 +168,7 @@ class GardenViewModel(
                 irrigation = state.irrigationRecords,
                 works = state.workRecords,
                 treatments = state.treatmentRecords,
+                otherExpenses = state.otherExpenseRecords,
                 harvestSales = state.harvestRecords,
                 tasks = state.plannerTasks
             )
@@ -244,6 +258,7 @@ class GardenViewModel(
                 irrigationRecords = state.irrigationRecords.filterNot { it.fieldId == fieldId },
                 workRecords = state.workRecords.filterNot { it.fieldId == fieldId },
                 treatmentRecords = state.treatmentRecords.filterNot { it.fieldId == fieldId },
+                otherExpenseRecords = state.otherExpenseRecords.filterNot { it.fieldId == fieldId },
                 harvestRecords = state.harvestRecords.filterNot { it.fieldId == fieldId },
                 plannerTasks = state.plannerTasks.filterNot { it.fieldId == fieldId },
                 selectedFieldId = if (state.selectedFieldId == fieldId) {
@@ -344,6 +359,29 @@ class GardenViewModel(
     fun deleteTreatment(id: String) {
         updateAndPersist { state ->
             state.copy(treatmentRecords = state.treatmentRecords.filterNot { it.id == id })
+        }
+    }
+
+    // --- Прочие расходы ---
+    fun saveOtherExpense(record: OtherExpenseRecord) {
+        val isNew = record.id.isBlank()
+        val saved = record.copy(
+            id = if (isNew) UUID.randomUUID().toString() else record.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        updateAndPersist { state ->
+            val list = if (isNew) {
+                state.otherExpenseRecords + saved
+            } else {
+                state.otherExpenseRecords.map { if (it.id == saved.id) saved else it }
+            }
+            state.copy(otherExpenseRecords = list, errorMessage = null)
+        }
+    }
+
+    fun deleteOtherExpense(id: String) {
+        updateAndPersist { state ->
+            state.copy(otherExpenseRecords = state.otherExpenseRecords.filterNot { it.id == id })
         }
     }
 

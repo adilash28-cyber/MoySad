@@ -64,6 +64,20 @@ data class TreatmentFertilizerRecord(
 )
 
 /**
+ * Прочие расходы (инструменты, перчатки, мелкие покупки для хозяйства).
+ */
+data class OtherExpenseRecord(
+    val id: String = "",
+    val fieldId: String = "",
+    val title: String = "",
+    val dateEpochDay: Long = 0L,
+    val cost: Double = 0.0,
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+)
+
+/**
  * 5.4. Урожай (учёт продаж).
  * Общая сумма = quantityKg * pricePerKg.
  */
@@ -91,10 +105,11 @@ data class ReportSummary(
     val fieldId: String? = null, // null = общий отчёт по всему хозяйству
     val harvestIncome: Double = 0.0,
     val workExpenses: Double = 0.0,
-    val treatmentFertilizerExpenses: Double = 0.0
+    val treatmentFertilizerExpenses: Double = 0.0,
+    val otherExpenses: Double = 0.0
 ) {
     val totalExpenses: Double
-        get() = workExpenses + treatmentFertilizerExpenses
+        get() = workExpenses + treatmentFertilizerExpenses + otherExpenses
 
     val netResult: Double
         get() = harvestIncome - totalExpenses

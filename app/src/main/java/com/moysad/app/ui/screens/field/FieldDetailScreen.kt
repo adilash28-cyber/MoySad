@@ -1,11 +1,12 @@
 package com.moysad.app.ui.screens.field
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,14 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Medication
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -44,17 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.moysad.app.R
 import com.moysad.app.domain.model.Field
 import com.moysad.app.domain.model.FieldSection
 import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.DarkGreen
-import com.moysad.app.ui.theme.IrrigationBlue
 import com.moysad.app.ui.theme.LightBackground
-import com.moysad.app.ui.theme.LightGreen
 import com.moysad.app.ui.theme.PrimaryGreen
 import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.SecondaryText
@@ -155,6 +149,7 @@ fun FieldDetailScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             LazyColumn(
+                contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(FieldSection.entries) { section ->
@@ -173,25 +168,14 @@ private fun SectionCard(
     section: FieldSection,
     onClick: () -> Unit
 ) {
-    val icon: ImageVector = when (section) {
-        FieldSection.IRRIGATION -> Icons.Outlined.WaterDrop
-        FieldSection.WORK -> Icons.Outlined.Build
-        FieldSection.TREATMENT_FERTILIZER -> Icons.Outlined.Medication
-        FieldSection.HARVEST -> Icons.Outlined.Inventory2
-        FieldSection.REPORT -> Icons.Outlined.Assessment
-        FieldSection.PLANNER -> Icons.Outlined.CalendarMonth
-    }
-
-    val iconTint: Color = if (section == FieldSection.IRRIGATION) {
-        IrrigationBlue
-    } else {
-        PrimaryGreen
-    }
-
-    val iconBg: Color = if (section == FieldSection.IRRIGATION) {
-        IrrigationBlue.copy(alpha = 0.12f)
-    } else {
-        LightGreen
+    val iconRes = when (section) {
+        FieldSection.IRRIGATION -> R.drawable.ic_section_irrigation
+        FieldSection.WORK -> R.drawable.ic_section_work
+        FieldSection.TREATMENT_FERTILIZER -> R.drawable.ic_section_treatment
+        FieldSection.OTHER_EXPENSES -> R.drawable.ic_section_other_expense
+        FieldSection.HARVEST -> R.drawable.ic_section_harvest
+        FieldSection.REPORT -> R.drawable.ic_section_report
+        FieldSection.PLANNER -> R.drawable.ic_section_planner
     }
 
     Card(
@@ -206,29 +190,24 @@ private fun SectionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
+            Image(
+                painter = painterResource(id = iconRes),
+                contentDescription = section.title,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(14.dp))
+            )
 
             Spacer(modifier = Modifier.width(14.dp))
 
             Text(
                 text = section.title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
                 color = PrimaryText,
                 modifier = Modifier.weight(1f)
             )

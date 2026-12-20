@@ -13,6 +13,7 @@ import com.moysad.app.domain.model.FieldSection
 import com.moysad.app.ui.screens.field.FieldDetailScreen
 import com.moysad.app.ui.screens.field.HarvestScreen
 import com.moysad.app.ui.screens.field.IrrigationScreen
+import com.moysad.app.ui.screens.field.OtherExpensesScreen
 import com.moysad.app.ui.screens.field.PlannerScreen
 import com.moysad.app.ui.screens.field.ReportScreen
 import com.moysad.app.ui.screens.field.TreatmentFertilizerScreen
@@ -126,6 +127,17 @@ fun MoySadNavGraph(
                     onClearError = { viewModel.clearError() },
                     onSave = { viewModel.saveTreatment(it) },
                     onDelete = { viewModel.deleteTreatment(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.OTHER_EXPENSES -> OtherExpensesScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.otherExpensesForField(field.id),
+                    errorMessage = uiState.errorMessage,
+                    onClearError = { viewModel.clearError() },
+                    onSave = { viewModel.saveOtherExpense(it) },
+                    onDelete = { viewModel.deleteOtherExpense(it) },
                     onBack = { navController.popBackStack() }
                 )
 

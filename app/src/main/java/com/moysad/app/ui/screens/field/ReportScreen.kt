@@ -192,6 +192,7 @@ fun ReportScreen(
                 ) {
                     ReportSubItem("Работы", formatMoney(summary.workExpenses))
                     ReportSubItem("Лечение и удобрения", formatMoney(summary.treatmentFertilizerExpenses))
+                    ReportSubItem("Прочие расходы", formatMoney(summary.otherExpenses))
 
                     HorizontalDivider(color = DangerRed.copy(alpha = 0.25f), thickness = 1.dp)
 

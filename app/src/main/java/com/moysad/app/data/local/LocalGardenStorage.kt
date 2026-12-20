@@ -4,6 +4,7 @@ import android.content.Context
 import com.moysad.app.domain.model.Field
 import com.moysad.app.domain.model.HarvestSaleRecord
 import com.moysad.app.domain.model.IrrigationRecord
+import com.moysad.app.domain.model.OtherExpenseRecord
 import com.moysad.app.domain.model.PlannerTask
 import com.moysad.app.domain.model.TreatmentFertilizerRecord
 import com.moysad.app.domain.model.WorkRecord
@@ -16,6 +17,7 @@ data class LocalGardenSnapshot(
     val irrigation: List<IrrigationRecord> = emptyList(),
     val works: List<WorkRecord> = emptyList(),
     val treatments: List<TreatmentFertilizerRecord> = emptyList(),
+    val otherExpenses: List<OtherExpenseRecord> = emptyList(),
     val harvestSales: List<HarvestSaleRecord> = emptyList(),
     val tasks: List<PlannerTask> = emptyList()
 )
@@ -109,6 +111,25 @@ class LocalGardenStorage(context: Context) {
                 }
             }
 
+            val otherExpenses = buildList {
+                val arr = root.optJSONArray("otherExpenses") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        OtherExpenseRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            title = o.optString("title"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            cost = o.optDouble("cost", 0.0),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1)
+                        )
+                    )
+                }
+            }
+
             val harvestSales = buildList {
                 val arr = root.optJSONArray("harvestSales") ?: JSONArray()
                 for (i in 0 until arr.length()) {
@@ -150,7 +171,7 @@ class LocalGardenStorage(context: Context) {
                 }
             }
 
-            LocalGardenSnapshot(fields, irrigation, works, treatments, harvestSales, tasks)
+            LocalGardenSnapshot(fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks)
         }.getOrDefault(LocalGardenSnapshot())
     }
 
@@ -211,6 +232,21 @@ class LocalGardenStorage(context: Context) {
                     put("productName", r.productName)
                     put("quantity", r.quantity)
                     put("unit", r.unit)
+                    put("cost", r.cost)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                })
+            }
+        })
+
+        root.put("otherExpenses", JSONArray().apply {
+            snapshot.otherExpenses.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("title", r.title)
+                    put("dateEpochDay", r.dateEpochDay)
                     put("cost", r.cost)
                     put("note", r.note)
                     put("updatedAt", r.updatedAt)
