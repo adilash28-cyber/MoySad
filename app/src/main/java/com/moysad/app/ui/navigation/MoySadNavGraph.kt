@@ -23,6 +23,7 @@ import com.moysad.app.ui.viewmodel.GardenViewModel
 
 private object Routes {
     const val HOME = "home"
+    const val GLOBAL_REPORT = "report/all"
     const val FIELD = "field/{fieldId}"
     const val SECTION = "field/{fieldId}/section/{sectionKey}"
 
@@ -56,6 +57,9 @@ fun MoySadNavGraph(
                 onOpenField = { fieldId ->
                     viewModel.selectField(fieldId)
                     navController.navigate(Routes.field(fieldId))
+                },
+                onOpenGlobalReport = {
+                    navController.navigate(Routes.GLOBAL_REPORT)
                 },
                 onClearError = { viewModel.clearError() }
             )
@@ -153,6 +157,7 @@ fun MoySadNavGraph(
                 FieldSection.REPORT -> ReportScreen(
                     fieldId = field.id,
                     fieldName = field.name,
+                    isGlobalReport = false,
                     uiState = uiState,
                     onBack = { navController.popBackStack() }
                 )
@@ -166,6 +171,16 @@ fun MoySadNavGraph(
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
+
+        composable(Routes.GLOBAL_REPORT) {
+            ReportScreen(
+                fieldId = null,
+                fieldName = null,
+                isGlobalReport = true,
+                uiState = uiState,
+                onBack = { navController.popBackStack() }
+            )
         }
     }
 }

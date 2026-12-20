@@ -51,19 +51,22 @@ import java.util.Locale
 
 @Composable
 fun ReportScreen(
-    fieldId: String,
-    fieldName: String,
+    fieldId: String?,
+    fieldName: String? = null,
+    isGlobalReport: Boolean = false,
     uiState: GardenUiState,
     onBack: () -> Unit
 ) {
     val years = remember(uiState) { uiState.availableReportYears() }
     var selectedYear by remember(years) { mutableStateOf(years.firstOrNull() ?: LocalDate.now().year) }
-    var showAllFarm by remember { mutableStateOf(false) }
+    var selectedFieldId by remember(fieldId, isGlobalReport) {
+        mutableStateOf(if (isGlobalReport) null else fieldId)
+    }
 
-    val summary = remember(uiState, selectedYear, showAllFarm, fieldId) {
+    val summary = remember(uiState, selectedYear, selectedFieldId) {
         uiState.buildReport(
             year = selectedYear,
-            fieldId = if (showAllFarm) null else fieldId
+            fieldId = selectedFieldId
         )
     }
 
@@ -100,7 +103,7 @@ fun ReportScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Отчёт",
+                        text = if (isGlobalReport) "Общий отчёт" else "Отчёт • ${fieldName ?: ""}",
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
@@ -114,20 +117,26 @@ fun ReportScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !showAllFarm,
-                    onClick = { showAllFarm = false },
-                    label = { Text(fieldName) }
-                )
-                FilterChip(
-                    selected = showAllFarm,
-                    onClick = { showAllFarm = true },
-                    label = { Text("Всё хозяйство") }
-                )
-            }
+            if (isGlobalReport) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedFieldId == null,
+                            onClick = { selectedFieldId = null },
+                            label = { Text("Все участки") }
+                        )
+                    }
+                    items(uiState.fields, key = { it.id }) { field ->
+                        FilterChip(
+                            selected = selectedFieldId == field.id,
+                            onClick = { selectedFieldId = field.id },
+                            label = { Text(field.name) }
+                        )
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(years) { year ->

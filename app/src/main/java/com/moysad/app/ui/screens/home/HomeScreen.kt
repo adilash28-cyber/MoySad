@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +57,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.moysad.app.R
 import com.moysad.app.domain.model.Field
@@ -81,6 +86,7 @@ fun HomeScreen(
     onUpdateField: (fieldId: String, name: String, areaHectares: Double?, treeCount: Int?) -> Unit,
     onDeleteField: (String) -> Unit,
     onOpenField: (String) -> Unit,
+    onOpenGlobalReport: () -> Unit,
     onClearError: () -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -137,17 +143,90 @@ fun HomeScreen(
         ) {
             Spacer(modifier = Modifier.height(20.dp))
 
-            Text(
-                text = "ADIL FARM",
-                style = MaterialTheme.typography.headlineLarge,
-                color = DarkGreen
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = formattedDate,
-                style = MaterialTheme.typography.bodyMedium,
-                color = SecondaryText
-            )
+            // Фирменная шапка во всю ширину
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(
+                        width = 1.2.dp,
+                        color = DarkGreen.copy(alpha = 0.85f),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceWhite)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Agro Manager",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.2.sp,
+                        color = DarkGreen
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DarkGreen)
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "BY ADIL FARM",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 2.0.sp,
+                        color = SurfaceWhite
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Кнопка «Отчёт» слева (правую часть оставляем свободной под будущие кнопки)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(SurfaceWhite)
+                        .border(
+                            width = 1.dp,
+                            color = CardBorder,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable {
+                            activeFieldId = null
+                            onOpenGlobalReport()
+                        }
+                        .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_section_report),
+                        contentDescription = "Общий отчёт",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Отчёт",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DarkGreen
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(20.dp))
 
