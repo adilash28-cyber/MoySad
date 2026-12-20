@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.IrrigationRecord
 import com.moysad.app.domain.model.SectionLimits
+import com.moysad.app.ui.components.farmTextFieldColors
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
 import com.moysad.app.ui.components.SectionTotalCard
@@ -298,7 +299,9 @@ private fun IrrigationFormDialog(
                         label = { Text("Часы") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = farmTextFieldColors()
                     )
                     OutlinedTextField(
                         value = minutesText,
@@ -306,7 +309,9 @@ private fun IrrigationFormDialog(
                         label = { Text("Минуты") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = farmTextFieldColors()
                     )
                 }
                 errorText?.let {

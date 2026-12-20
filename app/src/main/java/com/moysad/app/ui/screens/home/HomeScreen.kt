@@ -1,30 +1,32 @@
 package com.moysad.app.ui.screens.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -45,8 +47,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.moysad.app.R
 import com.moysad.app.domain.model.Field
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.formatInt
@@ -77,6 +86,7 @@ fun HomeScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var fieldToEdit by remember { mutableStateOf<Field?>(null) }
     var fieldToDelete by remember { mutableStateOf<Field?>(null) }
+    var activeFieldId by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val formattedDate = remember {
@@ -97,7 +107,10 @@ fun HomeScreen(
         floatingActionButton = {
             if (uiState.canCreateMoreFields) {
                 FloatingActionButton(
-                    onClick = { showCreateDialog = true },
+                    onClick = {
+                        activeFieldId = null
+                        showCreateDialog = true
+                    },
                     shape = CircleShape,
                     containerColor = PrimaryGreen,
                     contentColor = SurfaceWhite,
@@ -105,7 +118,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Создать поле",
+                        contentDescription = "Создать участок",
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -116,6 +129,10 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { activeFieldId = null }
                 .padding(horizontal = 20.dp)
         ) {
             Spacer(modifier = Modifier.height(20.dp))
@@ -142,46 +159,59 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_plot),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(76.dp)
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(LightGreen),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Park,
-                                contentDescription = null,
-                                tint = PrimaryGreen,
-                                modifier = Modifier.size(36.dp)
-                            )
-                        }
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "Полей пока нет",
+                            text = "Участков пока нет",
                             style = MaterialTheme.typography.titleMedium,
                             color = PrimaryText
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Нажмите «+» внизу, чтобы создать поле",
+                            text = "Нажмите «+» внизу, чтобы создать участок",
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText
                         )
                     }
                 }
             } else {
-                LazyColumn(
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 88.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.fields, key = { it.id }) { field ->
-                        FieldCard(
+                        val isActionMode = activeFieldId == field.id
+                        FieldGridCard(
                             field = field,
-                            onClick = { onOpenField(field.id) },
-                            onEditClick = { fieldToEdit = field },
-                            onDeleteClick = { fieldToDelete = field }
+                            showActions = isActionMode,
+                            onClick = {
+                                if (activeFieldId != null) {
+                                    activeFieldId = null
+                                } else {
+                                    onOpenField(field.id)
+                                }
+                            },
+                            onLongClick = {
+                                activeFieldId = if (isActionMode) null else field.id
+                            },
+                            onEditClick = {
+                                activeFieldId = null
+                                fieldToEdit = field
+                            },
+                            onDeleteClick = {
+                                activeFieldId = null
+                                fieldToDelete = field
+                            }
                         )
                     }
                 }
@@ -190,7 +220,13 @@ fun HomeScreen(
     }
 
     if (showCreateDialog) {
+        val existingNames = uiState.fields.map { it.name.trim().lowercase() }.toSet()
+        var nextNumber = 1
+        while (existingNames.contains("участок $nextNumber")) {
+            nextNumber++
+        }
         CreateFieldDialog(
+            defaultName = "Участок $nextNumber",
             onDismiss = { showCreateDialog = false },
             onSave = { name, area, trees ->
                 onCreateField(name, area, trees)
@@ -212,8 +248,8 @@ fun HomeScreen(
 
     fieldToDelete?.let { field ->
         ConfirmDeleteDialog(
-            title = "Удалить поле?",
-            message = "Поле «${field.name}» и все его записи будут удалены.",
+            title = "Удалить участок?",
+            message = "Участок «${field.name}» и все его записи будут удалены.",
             onDismiss = { fieldToDelete = null },
             onConfirmDelete = {
                 onDeleteField(field.id)
@@ -223,51 +259,65 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FieldCard(
+private fun FieldGridCard(
     field: Field,
+    showActions: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+            .aspectRatio(0.95f)
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-        border = BorderStroke(1.dp, CardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        border = BorderStroke(
+            width = if (showActions) 2.dp else 1.dp,
+            color = if (showActions) PrimaryGreen else CardBorder
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (showActions) 3.dp else 0.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(LightGreen),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Park,
+                Image(
+                    painter = painterResource(id = R.drawable.ic_plot),
                     contentDescription = null,
-                    tint = DarkGreen,
-                    modifier = Modifier.size(26.dp)
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(18.dp))
                 )
-            }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = field.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = PrimaryText
+                    color = PrimaryText,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 val details = buildList {
@@ -279,33 +329,50 @@ private fun FieldCard(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = details,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SecondaryText
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryText,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            IconButton(onClick = onEditClick) {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = "Редактировать поле",
-                    tint = PrimaryGreen
-                )
-            }
+            if (showActions) {
+                IconButton(
+                    onClick = onDeleteClick,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(DangerRed.copy(alpha = 0.12f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Удалить участок",
+                        tint = DangerRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
 
-            IconButton(onClick = onDeleteClick) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = "Удалить поле",
-                    tint = DangerRed.copy(alpha = 0.8f)
-                )
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(LightGreen)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Редактировать участок",
+                        tint = PrimaryGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = "Открыть поле",
-                tint = SecondaryText
-            )
         }
     }
 }

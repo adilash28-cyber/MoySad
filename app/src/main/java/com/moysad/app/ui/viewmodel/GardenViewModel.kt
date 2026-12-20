@@ -187,12 +187,12 @@ class GardenViewModel(
     fun createField(name: String, areaHectares: Double?, treeCount: Int?) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "Введите название поля.") }
+            _uiState.update { it.copy(errorMessage = "Введите название участка.") }
             return
         }
         if (!_uiState.value.canCreateMoreFields) {
             _uiState.update {
-                it.copy(errorMessage = "В версии Lite можно создать максимум ${Field.MAX_FIELDS_LITE} полей.")
+                it.copy(errorMessage = "В версии Lite можно создать максимум ${Field.MAX_FIELDS_LITE} участков.")
             }
             return
         }
@@ -224,7 +224,7 @@ class GardenViewModel(
     fun updateField(fieldId: String, name: String, areaHectares: Double?, treeCount: Int?) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "Введите название поля.") }
+            _uiState.update { it.copy(errorMessage = "Введите название участка.") }
             return
         }
         var updatedField: Field? = null
@@ -280,7 +280,7 @@ class GardenViewModel(
         val isNew = record.id.isBlank()
         if (isNew && _uiState.value.irrigationForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
             _uiState.update {
-                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей полива на поле.")
+                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей полива на участок.")
             }
             return
         }
@@ -309,7 +309,7 @@ class GardenViewModel(
         val isNew = record.id.isBlank()
         if (isNew && _uiState.value.worksForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
             _uiState.update {
-                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей работ на поле.")
+                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей работ на участок.")
             }
             return
         }
@@ -338,7 +338,7 @@ class GardenViewModel(
         val isNew = record.id.isBlank()
         if (isNew && _uiState.value.treatmentsForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
             _uiState.update {
-                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей на поле.")
+                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей на участок.")
             }
             return
         }

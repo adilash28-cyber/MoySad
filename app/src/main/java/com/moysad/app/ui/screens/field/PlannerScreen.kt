@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.PlannerTask
+import com.moysad.app.ui.components.farmTextFieldColors
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
 import com.moysad.app.ui.components.formatEpochDay
@@ -261,7 +262,9 @@ private fun PlannerFormDialog(
                     onValueChange = { title = it },
                     label = { Text("Название задачи *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 DatePickerField(
                     label = "Дата выполнения",
@@ -272,7 +275,9 @@ private fun PlannerFormDialog(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Примечание (необязательно)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 Text(
                     text = "Напоминания и повторение задач настроим после вашего уточнения.",

@@ -49,7 +49,7 @@ class GardenRepository {
             val docRef = if (field.id.isBlank()) {
                 val currentCount = fieldsRef.get().await().size()
                 if (currentCount >= Field.MAX_FIELDS_LITE) {
-                    error("В версии Lite можно создать максимум ${Field.MAX_FIELDS_LITE} полей.")
+                    error("В версии Lite можно создать максимум ${Field.MAX_FIELDS_LITE} участков.")
                 }
                 fieldsRef.document()
             } else {

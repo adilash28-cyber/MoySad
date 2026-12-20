@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.OtherExpenseRecord
+import com.moysad.app.ui.components.farmTextFieldColors
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
 import com.moysad.app.ui.components.SectionTotalCard
@@ -297,7 +298,9 @@ private fun OtherExpenseFormDialog(
                     onValueChange = { title = it },
                     label = { Text("Название покупки *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 DatePickerField(
                     label = "Дата",
@@ -313,13 +316,17 @@ private fun OtherExpenseFormDialog(
                     label = { Text("Стоимость *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Примечание (необязательно)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 errorText?.let {
                     Text(text = it, color = DangerRed, style = MaterialTheme.typography.bodyMedium)

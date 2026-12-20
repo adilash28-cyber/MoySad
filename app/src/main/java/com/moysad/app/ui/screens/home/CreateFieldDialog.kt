@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.Field
+import com.moysad.app.ui.components.farmTextFieldColors
 import com.moysad.app.ui.components.parseDecimalInput
 import com.moysad.app.ui.components.toEditableNumberString
 import com.moysad.app.ui.theme.PrimaryGreen
@@ -28,10 +29,11 @@ import com.moysad.app.ui.theme.SecondaryText
 @Composable
 fun CreateFieldDialog(
     initial: Field? = null,
+    defaultName: String = "",
     onDismiss: () -> Unit,
     onSave: (name: String, areaHectares: Double?, treeCount: Int?) -> Unit
 ) {
-    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var name by remember { mutableStateOf(initial?.name ?: defaultName) }
     var areaText by remember { mutableStateOf(toEditableNumberString(initial?.areaHectares)) }
     var treeCountText by remember { mutableStateOf(initial?.treeCount?.toString() ?: "") }
     var showNameError by remember { mutableStateOf(false) }
@@ -40,7 +42,7 @@ fun CreateFieldDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
         title = {
-            Text(text = if (initial == null) "Новое поле" else "Редактировать поле")
+            Text(text = if (initial == null) "Новый участок" else "Редактировать участок")
         },
         text = {
             Column(
@@ -52,13 +54,15 @@ fun CreateFieldDialog(
                         name = it
                         if (it.isNotBlank()) showNameError = false
                     },
-                    label = { Text("Название поля *") },
+                    label = { Text("Название участка *") },
                     isError = showNameError,
                     supportingText = if (showNameError) {
-                        { Text("Введите название поля") }
+                        { Text("Введите название участка") }
                     } else null,
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
 
                 OutlinedTextField(
@@ -69,7 +73,9 @@ fun CreateFieldDialog(
                     label = { Text("Площадь, га (необязательно)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
 
                 OutlinedTextField(
@@ -80,7 +86,9 @@ fun CreateFieldDialog(
                     label = { Text("Количество деревьев (необязательно)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
             }
         },

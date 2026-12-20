@@ -55,6 +55,7 @@ import com.moysad.app.domain.model.MeasurementUnit
 import com.moysad.app.domain.model.SectionLimits
 import com.moysad.app.domain.model.TreatmentFertilizerRecord
 import com.moysad.app.domain.model.TreatmentFertilizerType
+import com.moysad.app.ui.components.farmTextFieldColors
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
 import com.moysad.app.ui.components.SectionTotalCard
@@ -365,7 +366,9 @@ private fun TreatmentFormDialog(
                     onValueChange = { productName = it },
                     label = { Text("Название препарата / удобрения *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -376,7 +379,9 @@ private fun TreatmentFormDialog(
                         label = { Text("Кол-во *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = farmTextFieldColors()
                     )
                     MeasurementUnit.entries.forEach { unit ->
                         FilterChip(
@@ -394,13 +399,17 @@ private fun TreatmentFormDialog(
                     label = { Text("Стоимость *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Примечание (необязательно)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 errorText?.let {
                     Text(text = it, color = DangerRed, style = MaterialTheme.typography.bodyMedium)

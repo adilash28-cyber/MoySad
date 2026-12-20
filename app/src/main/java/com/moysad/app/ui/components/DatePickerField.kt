@@ -32,7 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.moysad.app.ui.theme.CardBorder
+import com.moysad.app.ui.theme.InputBackground
+import com.moysad.app.ui.theme.InputBorder
 import com.moysad.app.ui.theme.PrimaryGreen
 import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.SecondaryText
@@ -149,6 +150,26 @@ fun SectionTotalCard(
     }
 }
 
+
+/**
+ * Единый контрастный стиль для всех полей ввода в приложении.
+ */
+@Composable
+fun farmTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = PrimaryGreen,
+    unfocusedBorderColor = InputBorder,
+    focusedLabelColor = PrimaryGreen,
+    unfocusedLabelColor = SecondaryText,
+    focusedContainerColor = InputBackground,
+    unfocusedContainerColor = InputBackground,
+    disabledBorderColor = InputBorder,
+    disabledLabelColor = SecondaryText,
+    disabledTextColor = PrimaryText,
+    disabledTrailingIconColor = PrimaryGreen,
+    disabledContainerColor = InputBackground,
+    cursorColor = PrimaryGreen
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatePickerField(
@@ -176,12 +197,8 @@ fun DatePickerField(
                 tint = PrimaryGreen
             )
         },
-        colors = OutlinedTextFieldDefaults.colors(
-            disabledTextColor = PrimaryText,
-            disabledBorderColor = CardBorder,
-            disabledLabelColor = SecondaryText,
-            disabledTrailingIconColor = PrimaryGreen
-        ),
+        shape = RoundedCornerShape(12.dp),
+        colors = farmTextFieldColors(),
         modifier = modifier
             .fillMaxWidth()
             .clickable { showPicker = true }

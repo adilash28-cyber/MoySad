@@ -82,7 +82,7 @@ fun FieldDetailScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад к списку полей",
+                        contentDescription = "Назад к списку участков",
                         tint = DarkGreen
                     )
                 }
@@ -102,7 +102,7 @@ fun FieldDetailScreen(
                                 color = DarkGreen
                             )
                             Text(
-                                text = "Нажмите, чтобы сменить поле",
+                                text = "Нажмите, чтобы сменить участок",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = SecondaryText
                             )
@@ -110,7 +110,7 @@ fun FieldDetailScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
                             imageVector = Icons.Outlined.ExpandMore,
-                            contentDescription = "Список полей",
+                            contentDescription = "Список участков",
                             tint = PrimaryGreen
                         )
                     }

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.moysad.app.domain.model.HarvestSaleRecord
+import com.moysad.app.ui.components.farmTextFieldColors
 import com.moysad.app.ui.components.ConfirmDeleteDialog
 import com.moysad.app.ui.components.DatePickerField
 import com.moysad.app.ui.components.SectionTotalCard
@@ -292,7 +293,9 @@ private fun HarvestFormDialog(
                     onValueChange = { productName = it },
                     label = { Text("Название продукта *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 DatePickerField(
                     label = "Дата продажи",
@@ -309,7 +312,9 @@ private fun HarvestFormDialog(
                         label = { Text("Кол-во, кг *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = farmTextFieldColors()
                     )
                     OutlinedTextField(
                         value = priceText,
@@ -319,7 +324,9 @@ private fun HarvestFormDialog(
                         label = { Text("Цена за 1 кг *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = farmTextFieldColors()
                     )
                 }
                 Row(
@@ -337,7 +344,9 @@ private fun HarvestFormDialog(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Примечание (необязательно)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
                 )
                 errorText?.let {
                     Text(text = it, color = DangerRed, style = MaterialTheme.typography.bodyMedium)
