@@ -37,7 +37,7 @@ data class WorkRecord(
 )
 
 enum class TreatmentFertilizerType(val title: String) {
-    TREATMENT("Лечение"),
+    TREATMENT("Защита"),
     FERTILIZER("Удобрение")
 }
 

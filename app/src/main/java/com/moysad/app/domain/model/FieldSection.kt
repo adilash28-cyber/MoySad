@@ -1,7 +1,7 @@
 package com.moysad.app.domain.model
 
 /**
- * Утверждённые семь разделов меню выбранного поля.
+ * Утверждённые семь разделов меню выбранного поля в согласованном порядке.
  */
 enum class FieldSection(
     val title: String,
@@ -9,9 +9,9 @@ enum class FieldSection(
 ) {
     IRRIGATION("Полив", "irrigation"),
     WORK("Работы", "work"),
-    TREATMENT_FERTILIZER("Лечение / Удобрение", "treatment_fertilizer"),
+    TREATMENT_FERTILIZER("Защита и удобрения", "treatment_fertilizer"),
     OTHER_EXPENSES("Прочие расходы", "other_expenses"),
     HARVEST("Урожай", "harvest"),
-    REPORT("Отчёт", "report"),
-    PLANNER("Планировщик", "planner")
+    PLANNER("Планировщик", "planner"),
+    REPORT("Отчёт", "report")
 }
