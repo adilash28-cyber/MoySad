@@ -50,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -107,8 +109,16 @@ fun HomeScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.bg_home_farm),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
     Scaffold(
-        containerColor = LightBackground,
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (uiState.canCreateMoreFields) {
@@ -139,15 +149,15 @@ fun HomeScreen(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) { activeFieldId = null }
-                .padding(horizontal = 20.dp)
         ) {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Фирменная шапка во всю ширину
+            // Фирменная шапка в рамке почти до краёв экрана (небольшой аккуратный отступ 8.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .border(
                         width = 1.2.dp,
                         color = DarkGreen.copy(alpha = 0.85f),
@@ -158,7 +168,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(SurfaceWhite)
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -173,7 +183,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(DarkGreen)
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                        .padding(horizontal = 20.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -186,6 +196,12 @@ fun HomeScreen(
                 }
             }
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 20.dp)
+            ) {
             Spacer(modifier = Modifier.height(14.dp))
 
             // Кнопка «Отчёт» слева (правую часть оставляем свободной под будущие кнопки)
@@ -295,7 +311,9 @@ fun HomeScreen(
                     }
                 }
             }
+            }
         }
+    }
     }
 
     if (showCreateDialog) {
@@ -354,7 +372,7 @@ private fun FieldGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.95f)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(10.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = {
@@ -362,7 +380,7 @@ private fun FieldGridCard(
                     onLongClick()
                 }
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
         border = BorderStroke(
             width = if (showActions) 2.dp else 1.dp,
@@ -371,49 +389,50 @@ private fun FieldGridCard(
         elevation = CardDefaults.cardElevation(defaultElevation = if (showActions) 3.dp else 0.dp)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
+            // Картинка сада до самой белой полоски + подпись (до 2 строк для длинных названий)
+            Column(modifier = Modifier.fillMaxSize()) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_plot),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .fillMaxWidth()
+                        .weight(1f)
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = field.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PrimaryText,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                val details = buildList {
-                    field.areaHectares?.let { add("${formatNumber(it)} га") }
-                    field.treeCount?.let { add("${formatInt(it)} дер.") }
-                }.joinToString(" • ")
-
-                if (details.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceWhite)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        text = details,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SecondaryText,
+                        text = field.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryText,
                         textAlign = TextAlign.Center,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    val details = buildList {
+                        field.areaHectares?.let { add("${formatNumber(it)} га") }
+                        field.treeCount?.let { add("${formatInt(it)} дер.") }
+                    }.joinToString(" • ")
+
+                    if (details.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = details,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SecondaryText,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -425,7 +444,7 @@ private fun FieldGridCard(
                         .padding(6.dp)
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(DangerRed.copy(alpha = 0.12f))
+                        .background(SurfaceWhite.copy(alpha = 0.92f))
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Delete,
@@ -442,7 +461,7 @@ private fun FieldGridCard(
                         .padding(6.dp)
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(LightGreen)
+                        .background(SurfaceWhite.copy(alpha = 0.92f))
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,

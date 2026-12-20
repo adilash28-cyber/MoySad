@@ -19,6 +19,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -26,6 +31,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.moysad.app.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +51,9 @@ import com.moysad.app.ui.theme.CardBorder
 import com.moysad.app.ui.theme.DangerRed
 import com.moysad.app.ui.theme.DarkGreen
 import com.moysad.app.ui.theme.LightBackground
+import com.moysad.app.ui.theme.IrrigationBlue
+import com.moysad.app.ui.theme.PrimaryGreen
+import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.LightGreen
 import com.moysad.app.ui.theme.SecondaryText
 import com.moysad.app.ui.theme.SurfaceWhite
@@ -62,6 +75,7 @@ fun ReportScreen(
     var selectedFieldId by remember(fieldId, isGlobalReport) {
         mutableStateOf(if (isGlobalReport) null else fieldId)
     }
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Финансы, 1 = Полив
 
     val summary = remember(uiState, selectedYear, selectedFieldId) {
         uiState.buildReport(
@@ -78,8 +92,16 @@ fun ReportScreen(
         "1 января $selectedYear — 31 декабря $selectedYear"
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.bg_section_report),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
     Scaffold(
-        containerColor = LightBackground
+        containerColor = Color.Transparent
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -118,20 +140,76 @@ fun ReportScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             if (isGlobalReport) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedFieldId == null,
-                            onClick = { selectedFieldId = null },
-                            label = { Text("Все участки") }
-                        )
+                var expanded by remember { mutableStateOf(false) }
+                val selectedLabel = if (selectedFieldId == null) {
+                    "Все участки"
+                } else {
+                    uiState.fields.firstOrNull { it.id == selectedFieldId }?.name ?: "Все участки"
+                }
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DarkGreen
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Выбрать участок",
+                                tint = DarkGreen
+                            )
+                        }
                     }
-                    items(uiState.fields, key = { it.id }) { field ->
-                        FilterChip(
-                            selected = selectedFieldId == field.id,
-                            onClick = { selectedFieldId = field.id },
-                            label = { Text(field.name) }
+
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier.fillMaxWidth(0.88f)
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Все участки",
+                                    fontWeight = if (selectedFieldId == null) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedFieldId == null) DarkGreen else com.moysad.app.ui.theme.PrimaryText
+                                )
+                            },
+                            onClick = {
+                                selectedFieldId = null
+                                expanded = false
+                            }
                         )
+                        uiState.fields.forEach { field ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = field.name,
+                                        fontWeight = if (selectedFieldId == field.id) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selectedFieldId == field.id) DarkGreen else com.moysad.app.ui.theme.PrimaryText
+                                    )
+                                },
+                                onClick = {
+                                    selectedFieldId = field.id
+                                    expanded = false
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -148,8 +226,30 @@ fun ReportScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
+            // Переключатель вкладок: Финансы / Полив
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    label = { Text("Финансы") },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    label = { Text("Полив") },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (selectedTab == 0) {
             // 1. Отдельная подчёркнутая карточка итоговых доходов
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -268,9 +368,111 @@ fun ReportScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = SecondaryText
             )
+            } else {
+                val filteredIrrigation = remember(uiState.irrigationRecords, selectedYear, selectedFieldId) {
+                    uiState.irrigationRecords.filter { rec ->
+                        val recYear = LocalDate.ofEpochDay(rec.dateEpochDay).year
+                        val matchesYear = recYear == selectedYear
+                        val matchesField = selectedFieldId == null || rec.fieldId == selectedFieldId
+                        matchesYear && matchesField
+                    }
+                }
+                val totalMinutes = filteredIrrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
+                val totalHours = totalMinutes / 60
+                val remMinutes = totalMinutes % 60
+                val count = filteredIrrigation.size
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = IrrigationBlue.copy(alpha = 0.10f)),
+                    border = BorderStroke(1.5.dp, IrrigationBlue.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Всего полива",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = IrrigationBlue
+                        )
+                        Text(
+                            text = "$totalHours ч $remMinutes мин",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = IrrigationBlue
+                        )
+                        Text(
+                            text = pluralizeIrrigation(count),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SecondaryText
+                        )
+                    }
+                }
+
+                if (selectedFieldId == null && uiState.fields.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "По участкам",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryText
+                            )
+                            uiState.fields.forEach { field ->
+                                val fieldRecs = filteredIrrigation.filter { it.fieldId == field.id }
+                                val fMin = fieldRecs.sumOf { it.durationHours * 60 + it.durationMinutes }
+                                val fH = fMin / 60
+                                val fM = fMin % 60
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = field.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = PrimaryText
+                                        )
+                                        Text(
+                                            text = pluralizeIrrigation(fieldRecs.size),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                    Text(
+                                        text = "$fH ч $fM мин",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IrrigationBlue
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
     }
 }
 
@@ -295,4 +497,16 @@ private fun ReportSubItem(
             color = DangerRed
         )
     }
+}
+
+private fun pluralizeIrrigation(count: Int): String {
+    val mod10 = count % 10
+    val mod100 = count % 100
+    val word = when {
+        mod100 in 11..14 -> "поливов"
+        mod10 == 1 -> "полив"
+        mod10 in 2..4 -> "полива"
+        else -> "поливов"
+    }
+    return "$count $word"
 }
