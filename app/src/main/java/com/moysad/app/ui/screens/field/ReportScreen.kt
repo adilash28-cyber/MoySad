@@ -33,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.moysad.app.R
@@ -370,12 +371,14 @@ fun ReportScreen(
             )
             } else {
                 val filteredIrrigation = remember(uiState.irrigationRecords, selectedYear, selectedFieldId) {
-                    uiState.irrigationRecords.filter { rec ->
-                        val recYear = LocalDate.ofEpochDay(rec.dateEpochDay).year
-                        val matchesYear = recYear == selectedYear
-                        val matchesField = selectedFieldId == null || rec.fieldId == selectedFieldId
-                        matchesYear && matchesField
-                    }
+                    uiState.irrigationRecords
+                        .filter { rec ->
+                            val recYear = LocalDate.ofEpochDay(rec.dateEpochDay).year
+                            val matchesYear = recYear == selectedYear
+                            val matchesField = selectedFieldId == null || rec.fieldId == selectedFieldId
+                            matchesYear && matchesField
+                        }
+                        .sortedByDescending { it.dateEpochDay }
                 }
                 val totalMinutes = filteredIrrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
                 val totalHours = totalMinutes / 60
@@ -385,7 +388,7 @@ fun ReportScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = IrrigationBlue.copy(alpha = 0.10f)),
+                    colors = CardDefaults.cardColors(containerColor = IrrigationBlue.copy(alpha = 0.10f).compositeOver(SurfaceWhite)),
                     border = BorderStroke(1.5.dp, IrrigationBlue.copy(alpha = 0.35f))
                 ) {
                     Column(
@@ -460,6 +463,61 @@ fun ReportScreen(
                                     Text(
                                         text = "$fH ч $fM мин",
                                         style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IrrigationBlue
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (filteredIrrigation.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Даты полива",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryText
+                            )
+                            filteredIrrigation.forEach { rec ->
+                                val recDate = LocalDate.ofEpochDay(rec.dateEpochDay).format(dateFmt)
+                                val plotName = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = recDate,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = PrimaryText
+                                        )
+                                        if (selectedFieldId == null && !plotName.isNullOrBlank()) {
+                                            Text(
+                                                text = plotName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = SecondaryText
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${rec.durationHours} ч ${rec.durationMinutes} мин",
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = IrrigationBlue
                                     )
