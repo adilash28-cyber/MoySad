@@ -117,6 +117,17 @@ fun IrrigationScreen(
             }
         },
         bottomBar = {
+            if (records.isNotEmpty()) {
+                SectionTotalCard(
+                    label = "Всего полива:",
+                    amountText = "$totalHours ч $totalRemainingMinutes мин",
+                    amountColor = IrrigationBlue,
+                    backgroundColor = IrrigationBlue.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -226,15 +237,6 @@ fun IrrigationScreen(
                 }
             }
 
-            if (records.isNotEmpty()) {
-                SectionTotalCard(
-                    label = "Всего полива:",
-                    amountText = "$totalHours ч $totalRemainingMinutes мин",
-                    amountColor = IrrigationBlue,
-                    backgroundColor = IrrigationBlue.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
-                )
-            }
         }
     }
 

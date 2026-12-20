@@ -106,6 +106,17 @@ fun HarvestScreen(
             }
         },
         bottomBar = {
+            if (records.isNotEmpty()) {
+                SectionTotalCard(
+                    label = "Итого доход:",
+                    amountText = formatMoney(totalIncome),
+                    amountColor = DarkGreen,
+                    backgroundColor = LightGreen,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -222,15 +233,6 @@ fun HarvestScreen(
                 }
             }
 
-            if (records.isNotEmpty()) {
-                SectionTotalCard(
-                    label = "Итого доход:",
-                    amountText = formatMoney(totalIncome),
-                    amountColor = DarkGreen,
-                    backgroundColor = LightGreen,
-                    modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
-                )
-            }
         }
     }
 

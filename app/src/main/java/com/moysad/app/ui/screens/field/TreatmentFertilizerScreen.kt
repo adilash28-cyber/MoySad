@@ -126,6 +126,17 @@ fun TreatmentFertilizerScreen(
             }
         },
         bottomBar = {
+            if (filteredRecords.isNotEmpty()) {
+                SectionTotalCard(
+                    label = "Итого расходы:",
+                    amountText = formatMoney(totalCost),
+                    amountColor = DangerRed,
+                    backgroundColor = DangerRed.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -266,15 +277,6 @@ fun TreatmentFertilizerScreen(
                 }
             }
 
-            if (filteredRecords.isNotEmpty()) {
-                SectionTotalCard(
-                    label = "Итого расходы:",
-                    amountText = formatMoney(totalCost),
-                    amountColor = DangerRed,
-                    backgroundColor = DangerRed.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
-                )
-            }
         }
     }
 
