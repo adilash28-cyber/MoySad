@@ -76,6 +76,7 @@ data class GardenUiState(
     fun availableReportYears(): List<Int> {
         val currentYear = LocalDate.now().year
         val years = mutableSetOf(currentYear)
+        irrigationRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         workRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         treatmentRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         otherExpenseRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
@@ -275,15 +276,9 @@ class GardenViewModel(
         }
     }
 
-    // --- 5.1. Полив (макс 50 на поле) ---
+    // --- 5.1. Полив (без лимита) ---
     fun saveIrrigation(record: IrrigationRecord) {
         val isNew = record.id.isBlank()
-        if (isNew && _uiState.value.irrigationForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
-            _uiState.update {
-                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей полива на участок.")
-            }
-            return
-        }
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
             updatedAt = System.currentTimeMillis()
@@ -304,15 +299,9 @@ class GardenViewModel(
         }
     }
 
-    // --- 5.2. Работы (макс 50 на поле) ---
+    // --- 5.2. Работы (без лимита) ---
     fun saveWork(record: WorkRecord) {
         val isNew = record.id.isBlank()
-        if (isNew && _uiState.value.worksForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
-            _uiState.update {
-                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей работ на участок.")
-            }
-            return
-        }
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
             updatedAt = System.currentTimeMillis()
@@ -333,15 +322,9 @@ class GardenViewModel(
         }
     }
 
-    // --- 5.3. Лечение / Удобрение (макс 50 на поле) ---
+    // --- 5.3. Защита и удобрения (без лимита) ---
     fun saveTreatment(record: TreatmentFertilizerRecord) {
         val isNew = record.id.isBlank()
-        if (isNew && _uiState.value.treatmentsForField(record.fieldId).size >= SectionLimits.MAX_RECORDS_PER_FIELD_LITE) {
-            _uiState.update {
-                it.copy(errorMessage = "В версии Lite максимум ${SectionLimits.MAX_RECORDS_PER_FIELD_LITE} записей на участок.")
-            }
-            return
-        }
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
             updatedAt = System.currentTimeMillis()

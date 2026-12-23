@@ -100,7 +100,7 @@ fun WorkScreen(
         }
     }
 
-    val canAdd = records.size < SectionLimits.MAX_RECORDS_PER_FIELD_LITE
+    val canAdd = true
     val totalCost = remember(records) {
         records.fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.totalCost)) }.toDouble()
     }
@@ -172,7 +172,7 @@ fun WorkScreen(
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • ${records.size}/${SectionLimits.MAX_RECORDS_PER_FIELD_LITE}",
+                        text = "$fieldName • Записей: ${records.size}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )

@@ -58,6 +58,10 @@ import com.moysad.app.ui.theme.PrimaryText
 import com.moysad.app.ui.theme.LightGreen
 import com.moysad.app.ui.theme.SecondaryText
 import com.moysad.app.ui.theme.SurfaceWhite
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.ui.platform.LocalContext
+import com.moysad.app.ui.export.ReportExporter
 import com.moysad.app.ui.viewmodel.GardenUiState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -77,6 +81,8 @@ fun ReportScreen(
         mutableStateOf(if (isGlobalReport) null else fieldId)
     }
     var selectedTab by remember { mutableStateOf(0) } // 0 = Финансы, 1 = Полив
+    var exportMenuExpanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     val summary = remember(uiState, selectedYear, selectedFieldId) {
         uiState.buildReport(
@@ -135,6 +141,48 @@ fun ReportScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )
+                }
+                Box {
+                    IconButton(onClick = { exportMenuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = "Экспорт отчёта",
+                            tint = DarkGreen
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = exportMenuExpanded,
+                        onDismissRequest = { exportMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Excel (.xlsx)") },
+                            onClick = {
+                                exportMenuExpanded = false
+                                ReportExporter.exportExcel(context, uiState, selectedYear, selectedFieldId)
+                                    .onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "Ошибка экспорта Excel: ${err.message ?: "неизвестная"}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("PDF (.pdf)") },
+                            onClick = {
+                                exportMenuExpanded = false
+                                ReportExporter.exportPdf(context, uiState, selectedYear, selectedFieldId)
+                                    .onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "Ошибка экспорта PDF: ${err.message ?: "неизвестная"}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
+                        )
+                    }
                 }
             }
 

@@ -97,7 +97,7 @@ fun IrrigationScreen(
         }
     }
 
-    val canAdd = records.size < SectionLimits.MAX_RECORDS_PER_FIELD_LITE
+    val canAdd = true
     val totalMinutesAll = remember(records) {
         records.sumOf { it.durationHours.toLong() * 60L + it.durationMinutes.toLong() }
     }
@@ -171,7 +171,7 @@ fun IrrigationScreen(
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • ${records.size}/${SectionLimits.MAX_RECORDS_PER_FIELD_LITE}",
+                        text = "$fieldName • Записей: ${records.size}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )

@@ -105,7 +105,7 @@ fun TreatmentFertilizerScreen(
         }
     }
 
-    val canAdd = records.size < SectionLimits.MAX_RECORDS_PER_FIELD_LITE
+    val canAdd = true
     val filteredRecords = remember(records, selectedFilter) {
         if (selectedFilter == null) records else records.filter { it.type == selectedFilter!!.name }
     }
@@ -180,7 +180,7 @@ fun TreatmentFertilizerScreen(
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • ${records.size}/${SectionLimits.MAX_RECORDS_PER_FIELD_LITE}",
+                        text = "$fieldName • Записей: ${records.size}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )
@@ -300,6 +300,7 @@ fun TreatmentFertilizerScreen(
         TreatmentFormDialog(
             fieldId = fieldId,
             initial = editingRecord,
+            lockedType = if (editingRecord == null) selectedFilter else null,
             onDismiss = { showForm = false },
             onSave = {
                 onSave(it)
@@ -325,12 +326,13 @@ fun TreatmentFertilizerScreen(
 private fun TreatmentFormDialog(
     fieldId: String,
     initial: TreatmentFertilizerRecord?,
+    lockedType: TreatmentFertilizerType?,
     onDismiss: () -> Unit,
     onSave: (TreatmentFertilizerRecord) -> Unit
 ) {
     var selectedType by remember {
         mutableStateOf(
-            if (initial?.type == TreatmentFertilizerType.FERTILIZER.name) {
+            lockedType ?: if (initial?.type == TreatmentFertilizerType.FERTILIZER.name) {
                 TreatmentFertilizerType.FERTILIZER
             } else {
                 TreatmentFertilizerType.TREATMENT
@@ -358,16 +360,27 @@ private fun TreatmentFormDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        title = { Text(if (initial == null) "Новая запись" else "Редактировать запись") },
+        title = {
+            Text(
+                when {
+                    initial != null -> "Редактировать запись"
+                    lockedType == TreatmentFertilizerType.TREATMENT -> "Добавить защиту"
+                    lockedType == TreatmentFertilizerType.FERTILIZER -> "Добавить удобрение"
+                    else -> "Новая запись"
+                }
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TreatmentFertilizerType.entries.forEach { type ->
-                        FilterChip(
-                            selected = selectedType == type,
-                            onClick = { selectedType = type },
-                            label = { Text(type.title) }
-                        )
+                if (lockedType == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TreatmentFertilizerType.entries.forEach { type ->
+                            FilterChip(
+                                selected = selectedType == type,
+                                onClick = { selectedType = type },
+                                label = { Text(type.title) }
+                            )
+                        }
                     }
                 }
                 DatePickerField(
