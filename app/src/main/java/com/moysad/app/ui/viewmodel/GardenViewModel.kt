@@ -16,6 +16,7 @@ import com.moysad.app.domain.model.ReportSummary
 import com.moysad.app.domain.model.SectionLimits
 import com.moysad.app.domain.model.TreatmentFertilizerRecord
 import com.moysad.app.domain.model.WorkRecord
+import com.moysad.app.notifications.TaskReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +56,9 @@ data class GardenUiState(
 
     fun harvestForField(fieldId: String): List<HarvestSaleRecord> =
         harvestRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.saleDateEpochDay }
+
+    fun tasksForField(fieldId: String): List<PlannerTask> =
+        plannerTasks.filter { it.fieldId == fieldId || it.fieldId == null }
 
     fun totalWorkCost(fieldId: String): Double =
         worksForField(fieldId)
@@ -252,6 +256,9 @@ class GardenViewModel(
     }
 
     fun deleteField(fieldId: String) {
+        _uiState.value.plannerTasks.filter { it.fieldId == fieldId }.forEach {
+            TaskReminderScheduler.cancel(getApplication(), it.id)
+        }
         updateAndPersist { state ->
             val updatedFields = state.fields.filterNot { it.id == fieldId }
             state.copy(
@@ -396,8 +403,11 @@ class GardenViewModel(
         val isNew = task.id.isBlank()
         val saved = task.copy(
             id = if (isNew) UUID.randomUUID().toString() else task.id,
+            reminderMinutesBefore = 24L * 60L,
+            recurrenceRule = null,
             updatedAt = System.currentTimeMillis()
         )
+        val plotName = _uiState.value.fields.firstOrNull { it.id == saved.fieldId }?.name
         updateAndPersist { state ->
             val list = if (isNew) {
                 state.plannerTasks + saved
@@ -406,19 +416,36 @@ class GardenViewModel(
             }
             state.copy(plannerTasks = list, errorMessage = null)
         }
+        TaskReminderScheduler.schedule(getApplication(), saved, plotName)
     }
 
     fun toggleTaskCompleted(id: String) {
+        var updatedTask: PlannerTask? = null
         updateAndPersist { state ->
             state.copy(
                 plannerTasks = state.plannerTasks.map {
-                    if (it.id == id) it.copy(isCompleted = !it.isCompleted, updatedAt = System.currentTimeMillis()) else it
+                    if (it.id == id) {
+                        val toggled = it.copy(isCompleted = !it.isCompleted, updatedAt = System.currentTimeMillis())
+                        updatedTask = toggled
+                        toggled
+                    } else {
+                        it
+                    }
                 }
             )
+        }
+        updatedTask?.let { task ->
+            if (task.isCompleted) {
+                TaskReminderScheduler.cancel(getApplication(), task.id)
+            } else {
+                val plotName = _uiState.value.fields.firstOrNull { it.id == task.fieldId }?.name
+                TaskReminderScheduler.schedule(getApplication(), task, plotName)
+            }
         }
     }
 
     fun deleteTask(id: String) {
+        TaskReminderScheduler.cancel(getApplication(), id)
         updateAndPersist { state ->
             state.copy(plannerTasks = state.plannerTasks.filterNot { it.id == id })
         }

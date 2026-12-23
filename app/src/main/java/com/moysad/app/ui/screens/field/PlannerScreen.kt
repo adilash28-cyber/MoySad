@@ -54,6 +54,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.moysad.app.domain.model.PlannerTask
 import com.moysad.app.ui.components.farmTextFieldColors
 import com.moysad.app.ui.components.ConfirmDeleteDialog
@@ -71,6 +78,7 @@ import java.time.LocalDate
 
 @Composable
 fun PlannerScreen(
+    fieldId: String,
     fieldName: String,
     tasks: List<PlannerTask>,
     onSave: (PlannerTask) -> Unit,
@@ -81,6 +89,11 @@ fun PlannerScreen(
     var editingTask by remember { mutableStateOf<PlannerTask?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var taskToDelete by remember { mutableStateOf<PlannerTask?>(null) }
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { }
+    )
 
     val sortedTasks = remember(tasks) {
         tasks.sortedWith(compareBy<PlannerTask> { it.isCompleted }.thenBy { it.dueDateEpochDay })
@@ -231,10 +244,16 @@ fun PlannerScreen(
 
     if (showForm) {
         PlannerFormDialog(
+            fieldId = fieldId,
             initial = editingTask,
             onDismiss = { showForm = false },
-            onSave = {
-                onSave(it)
+            onSave = { task ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                onSave(task)
                 showForm = false
             }
         )
@@ -255,6 +274,7 @@ fun PlannerScreen(
 
 @Composable
 private fun PlannerFormDialog(
+    fieldId: String,
     initial: PlannerTask?,
     onDismiss: () -> Unit,
     onSave: (PlannerTask) -> Unit
@@ -323,9 +343,9 @@ private fun PlannerFormDialog(
                             dueDateEpochDay = dateEpochDay,
                             note = note.trim(),
                             isCompleted = initial?.isCompleted ?: false,
-                            reminderMinutesBefore = initial?.reminderMinutesBefore,
-                            recurrenceRule = initial?.recurrenceRule,
-                            fieldId = initial?.fieldId
+                            reminderMinutesBefore = 24L * 60L,
+                            recurrenceRule = null,
+                            fieldId = initial?.fieldId ?: fieldId
                         )
                     )
                 },

@@ -163,8 +163,9 @@ fun MoySadNavGraph(
                 )
 
                 FieldSection.PLANNER -> PlannerScreen(
+                    fieldId = field.id,
                     fieldName = field.name,
-                    tasks = uiState.plannerTasks,
+                    tasks = uiState.tasksForField(field.id),
                     onSave = { viewModel.saveTask(it) },
                     onToggleComplete = { viewModel.toggleTaskCompleted(it) },
                     onDelete = { viewModel.deleteTask(it) },
