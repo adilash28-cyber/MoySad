@@ -61,6 +61,8 @@ import com.moysad.app.ui.theme.SurfaceWhite
 import android.widget.Toast
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import com.moysad.app.ui.export.ReportExporter
 import com.moysad.app.ui.viewmodel.GardenUiState
 import java.time.LocalDate
@@ -82,6 +84,7 @@ fun ReportScreen(
     }
     var selectedTab by remember { mutableStateOf(0) } // 0 = Финансы, 1 = Полив
     var exportMenuExpanded by remember { mutableStateOf(false) }
+    var savedReport by remember { mutableStateOf<ReportExporter.SavedReport?>(null) }
     val context = LocalContext.current
 
     val summary = remember(uiState, selectedYear, selectedFieldId) {
@@ -159,10 +162,11 @@ fun ReportScreen(
                             onClick = {
                                 exportMenuExpanded = false
                                 ReportExporter.exportExcel(context, uiState, selectedYear, selectedFieldId)
+                                    .onSuccess { report -> savedReport = report }
                                     .onFailure { err ->
                                         Toast.makeText(
                                             context,
-                                            "Ошибка экспорта Excel: ${err.message ?: "неизвестная"}",
+                                            "Ошибка сохранения Excel: ${err.message ?: "неизвестная"}",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
@@ -173,10 +177,11 @@ fun ReportScreen(
                             onClick = {
                                 exportMenuExpanded = false
                                 ReportExporter.exportPdf(context, uiState, selectedYear, selectedFieldId)
+                                    .onSuccess { report -> savedReport = report }
                                     .onFailure { err ->
                                         Toast.makeText(
                                             context,
-                                            "Ошибка экспорта PDF: ${err.message ?: "неизвестная"}",
+                                            "Ошибка сохранения PDF: ${err.message ?: "неизвестная"}",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
@@ -579,6 +584,31 @@ fun ReportScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+    }
+    savedReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = { savedReport = null },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Отчёт сохранён") },
+            text = {
+                Text("Файл «${report.fileName}» сохранён в папку «${report.locationLabel}».")
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        ReportExporter.shareSavedReport(context, report)
+                        savedReport = null
+                    }
+                ) {
+                    Text("Поделиться", color = PrimaryGreen)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { savedReport = null }) {
+                    Text("Готово", color = DarkGreen, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 

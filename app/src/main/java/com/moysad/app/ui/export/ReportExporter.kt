@@ -1,7 +1,11 @@
 package com.moysad.app.ui.export
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -87,19 +91,57 @@ object ReportExporter {
         return dir
     }
 
-    private fun shareFile(context: Context, file: File, mimeType: String, chooserTitle: String) {
+    data class SavedReport(
+        val fileName: String,
+        val locationLabel: String,
+        val shareFile: File,
+        val mimeType: String
+    )
+
+    fun shareSavedReport(context: Context, report: SavedReport) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
-            file
+            report.shareFile
         )
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mimeType
+            type = report.mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            putExtra(Intent.EXTRA_SUBJECT, report.fileName)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, chooserTitle))
+        context.startActivity(Intent.createChooser(intent, "Поделиться отчётом"))
+    }
+
+    private fun saveToDownloads(context: Context, cacheFile: File, mimeType: String): String {
+        val fileName = cacheFile.name
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Не удалось создать файл в папке Загрузки.")
+            resolver.openOutputStream(uri)?.use { out ->
+                cacheFile.inputStream().use { inp -> inp.copyTo(out) }
+            } ?: throw IllegalStateException("Не удалось записать файл в Загрузки.")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            return "Загрузки"
+        } else {
+            val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val targetDir = if (publicDir.exists() || publicDir.mkdirs()) publicDir else context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            if (targetDir != null) {
+                val dest = File(targetDir, fileName)
+                cacheFile.copyTo(dest, overwrite = true)
+                return if (targetDir == publicDir) "Загрузки" else "Память приложения (Downloads)"
+            }
+            return "Кэш приложения"
+        }
     }
 
     private fun formatEpochDay(epochDay: Long): String =
@@ -143,19 +185,15 @@ object ReportExporter {
 
     // ==================== EXCEL (.xlsx) EXPORT ====================
 
-    fun exportExcel(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): Result<File> =
+    fun exportExcel(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): Result<SavedReport> =
         runCatching {
+            val mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             val data = prepareData(uiState, year, fieldId)
             val file = File(exportsDir(context), "${data.fileBaseName}.xlsx")
             val xlsxBytes = buildXlsxBytes(data)
             FileOutputStream(file).use { it.write(xlsxBytes) }
-            shareFile(
-                context,
-                file,
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "Поделиться отчётом Excel"
-            )
-            file
+            val location = saveToDownloads(context, file, mime)
+            SavedReport(fileName = file.name, locationLabel = location, shareFile = file, mimeType = mime)
         }
 
     private sealed class XCell {
@@ -660,7 +698,7 @@ object ReportExporter {
 
     // ==================== PDF (.pdf) EXPORT ====================
 
-    fun exportPdf(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): Result<File> =
+    fun exportPdf(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): Result<SavedReport> =
         runCatching {
             val data = prepareData(uiState, year, fieldId)
             val file = File(exportsDir(context), "${data.fileBaseName}.pdf")
@@ -895,7 +933,8 @@ object ReportExporter {
             FileOutputStream(file).use { pdf.writeTo(it) }
             pdf.close()
 
-            shareFile(context, file, "application/pdf", "Поделиться отчётом PDF")
-            file
+            val mime = "application/pdf"
+            val location = saveToDownloads(context, file, mime)
+            SavedReport(fileName = file.name, locationLabel = location, shareFile = file, mimeType = mime)
         }
 }
