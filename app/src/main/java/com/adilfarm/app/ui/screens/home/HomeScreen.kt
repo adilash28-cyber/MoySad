@@ -89,11 +89,15 @@ fun HomeScreen(
     onDeleteField: (String) -> Unit,
     onOpenField: (String) -> Unit,
     onOpenGlobalReport: () -> Unit,
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onClearError: () -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var fieldToEdit by remember { mutableStateOf<Field?>(null) }
     var fieldToDelete by remember { mutableStateOf<Field?>(null) }
+    var showAccountDialog by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
     var activeFieldId by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -204,10 +208,10 @@ fun HomeScreen(
             ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Кнопка «Отчёт» слева (правую часть оставляем свободной под будущие кнопки)
+            // Кнопка «Отчёт» слева и компактная кнопка «Аккаунт» справа
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -240,6 +244,29 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = DarkGreen
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(SurfaceWhite)
+                        .border(
+                            width = 1.dp,
+                            color = CardBorder,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable {
+                            activeFieldId = null
+                            showAccountDialog = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AccountCircle,
+                        contentDescription = "Аккаунт",
+                        tint = DarkGreen,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -351,6 +378,64 @@ fun HomeScreen(
             onConfirmDelete = {
                 onDeleteField(field.id)
                 fieldToDelete = null
+            }
+        )
+    }
+    if (showAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showAccountDialog = false },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Аккаунт") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = uiState.userEmail ?: "Google-аккаунт",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryText
+                    )
+                    Text(
+                        text = if (uiState.isCloudConnected) "Облако Firebase подключено." else "Ожидание подключения к облаку.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryText
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(
+                        onClick = {
+                            showAccountDialog = false
+                            confirmDeleteAccount = true
+                        }
+                    ) {
+                        Text("Удалить аккаунт и данные", color = DangerRed)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAccountDialog = false }) {
+                    Text("Закрыть", color = SecondaryText)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showAccountDialog = false
+                        onSignOut()
+                    }
+                ) {
+                    Text("Выйти", color = DarkGreen, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (confirmDeleteAccount) {
+        ConfirmDeleteDialog(
+            title = "Удалить аккаунт?",
+            message = "Ваш аккаунт и все данные в облаке будут удалены без возможности восстановления.",
+            onDismiss = { confirmDeleteAccount = false },
+            onConfirmDelete = {
+                confirmDeleteAccount = false
+                onDeleteAccount()
             }
         )
     }

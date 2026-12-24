@@ -7,7 +7,6 @@ import kotlinx.coroutines.tasks.await
 
 /**
  * Репозиторий авторизации через Firebase Authentication и Google Sign-In.
- * Подключается после добавления файла app/google-services.json и настройки Web Client ID.
  */
 class AuthRepository {
     private val auth: FirebaseAuth?
@@ -19,9 +18,12 @@ class AuthRepository {
     val currentUserId: String?
         get() = currentUser?.uid
 
+    val currentUserEmail: String?
+        get() = currentUser?.email
+
     suspend fun signInWithGoogleIdToken(idToken: String): Result<FirebaseUser> {
         val firebaseAuth = auth
-            ?: return Result.failure(IllegalStateException("Firebase не настроен. Добавьте google-services.json."))
+            ?: return Result.failure(IllegalStateException("Firebase не настроен. Проверьте google-services.json."))
         return runCatching {
             val credential = GoogleAuthProvider.getCredential(idToken, null)
             val result = firebaseAuth.signInWithCredential(credential).await()
@@ -31,5 +33,13 @@ class AuthRepository {
 
     fun signOut() {
         auth?.signOut()
+    }
+
+    suspend fun deleteAccount(): Result<Unit> {
+        val user = currentUser
+            ?: return Result.failure(IllegalStateException("Пользователь не вошёл в аккаунт."))
+        return runCatching {
+            user.delete().await()
+        }
     }
 }

@@ -1,7 +1,6 @@
 package com.adilfarm.app.data.repository
 
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
+import com.adilfarm.app.data.local.LocalGardenSnapshot
 import com.adilfarm.app.domain.model.Field
 import com.adilfarm.app.domain.model.HarvestSaleRecord
 import com.adilfarm.app.domain.model.IrrigationRecord
@@ -9,11 +8,14 @@ import com.adilfarm.app.domain.model.OtherExpenseRecord
 import com.adilfarm.app.domain.model.PlannerTask
 import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
 import com.adilfarm.app.domain.model.WorkRecord
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
 
 /**
  * Репозиторий данных хозяйства в Cloud Firestore.
  * Все данные изолированы по UID пользователя (схема v2.0):
+ *   users/{uid} (профиль: uid, createdAt, updatedAt, schemaVersion)
  *   users/{uid}/fields/{fieldId}
  *   users/{uid}/irrigation/{recordId}
  *   users/{uid}/works/{recordId}
@@ -29,17 +31,64 @@ class GardenRepository {
     val isCloudAvailable: Boolean
         get() = firestore != null
 
+    private val allCollections = listOf(
+        "fields",
+        "irrigation",
+        "works",
+        "treatments",
+        "other_expenses",
+        "sales",
+        "tasks"
+    )
+
     private fun userDoc(uid: String) =
         (firestore ?: error("Cloud Firestore не настроен.")).collection("users").document(uid)
 
-    suspend fun getFields(uid: String): Result<List<Field>> = runCatching {
-        userDoc(uid).collection("fields")
-            .orderBy("createdAt")
-            .get()
-            .await()
-            .documents.mapNotNull { doc ->
-                doc.toObject(Field::class.java)?.copy(id = doc.id)
-            }
+    suspend fun ensureUserProfile(uid: String): Result<Unit> = runCatching {
+        val ref = userDoc(uid)
+        val snap = ref.get().await()
+        val now = System.currentTimeMillis()
+        if (!snap.exists()) {
+            ref.set(
+                mapOf(
+                    "uid" to uid,
+                    "createdAt" to now,
+                    "updatedAt" to now,
+                    "schemaVersion" to Field.CURRENT_SCHEMA_VERSION
+                ),
+                SetOptions.merge()
+            ).await()
+        } else {
+            ref.set(mapOf("updatedAt" to now), SetOptions.merge()).await()
+        }
+    }
+
+    suspend fun loadAllUserData(uid: String): Result<LocalGardenSnapshot> = runCatching {
+        val doc = userDoc(uid)
+        val fields = doc.collection("fields").orderBy("createdAt").get().await()
+            .documents.mapNotNull { d -> d.toObject(Field::class.java)?.copy(id = d.id) }
+        val irrigation = doc.collection("irrigation").get().await()
+            .documents.mapNotNull { d -> d.toObject(IrrigationRecord::class.java)?.copy(id = d.id) }
+        val works = doc.collection("works").get().await()
+            .documents.mapNotNull { d -> d.toObject(WorkRecord::class.java)?.copy(id = d.id) }
+        val treatments = doc.collection("treatments").get().await()
+            .documents.mapNotNull { d -> d.toObject(TreatmentFertilizerRecord::class.java)?.copy(id = d.id) }
+        val otherExpenses = doc.collection("other_expenses").get().await()
+            .documents.mapNotNull { d -> d.toObject(OtherExpenseRecord::class.java)?.copy(id = d.id) }
+        val sales = doc.collection("sales").get().await()
+            .documents.mapNotNull { d -> d.toObject(HarvestSaleRecord::class.java)?.copy(id = d.id) }
+        val tasks = doc.collection("tasks").get().await()
+            .documents.mapNotNull { d -> d.toObject(PlannerTask::class.java)?.copy(id = d.id) }
+
+        LocalGardenSnapshot(
+            fields = fields,
+            irrigation = irrigation,
+            works = works,
+            treatments = treatments,
+            otherExpenses = otherExpenses,
+            harvestSales = sales,
+            tasks = tasks
+        )
     }
 
     suspend fun saveField(uid: String, field: Field): Result<Field> = runCatching {
@@ -62,8 +111,13 @@ class GardenRepository {
         saved
     }
 
-    suspend fun deleteField(uid: String, fieldId: String): Result<Unit> = runCatching {
-        userDoc(uid).collection("fields").document(fieldId).delete().await()
+    suspend fun deleteFieldAndRecords(uid: String, fieldId: String): Result<Unit> = runCatching {
+        val doc = userDoc(uid)
+        doc.collection("fields").document(fieldId).delete().await()
+        listOf("irrigation", "works", "treatments", "other_expenses", "sales", "tasks").forEach { col ->
+            val snap = doc.collection(col).whereEqualTo("fieldId", fieldId).get().await()
+            snap.documents.forEach { d -> d.reference.delete().await() }
+        }
     }
 
     suspend fun saveIrrigation(uid: String, record: IrrigationRecord): Result<Unit> = runCatching {
@@ -92,5 +146,14 @@ class GardenRepository {
 
     suspend fun deleteDocument(uid: String, collection: String, docId: String): Result<Unit> = runCatching {
         userDoc(uid).collection(collection).document(docId).delete().await()
+    }
+
+    suspend fun deleteAllUserData(uid: String): Result<Unit> = runCatching {
+        val doc = userDoc(uid)
+        allCollections.forEach { col ->
+            val snap = doc.collection(col).get().await()
+            snap.documents.forEach { d -> d.reference.delete().await() }
+        }
+        doc.delete().await()
     }
 }

@@ -36,6 +36,10 @@ data class GardenUiState(
     val plannerTasks: List<PlannerTask> = emptyList(),
     val selectedFieldId: String? = null,
     val isLoading: Boolean = false,
+    val isAuthLoading: Boolean = false,
+    val authError: String? = null,
+    val isSignedIn: Boolean = false,
+    val userEmail: String? = null,
     val errorMessage: String? = null,
     val isCloudConnected: Boolean = false
 ) {
@@ -151,6 +155,7 @@ class GardenViewModel(
 
     init {
         val snapshot = localStorage.load()
+        val uid = authRepository.currentUserId
         _uiState.update {
             it.copy(
                 fields = snapshot.fields,
@@ -161,8 +166,131 @@ class GardenViewModel(
                 harvestRecords = snapshot.harvestSales,
                 plannerTasks = snapshot.tasks,
                 selectedFieldId = snapshot.fields.firstOrNull()?.id,
-                isCloudConnected = gardenRepository.isCloudAvailable && authRepository.currentUserId != null
+                isSignedIn = uid != null,
+                userEmail = authRepository.currentUserEmail,
+                isCloudConnected = gardenRepository.isCloudAvailable && uid != null
             )
+        }
+        if (uid != null && gardenRepository.isCloudAvailable) {
+            syncFromCloud(uid)
+        }
+    }
+
+    fun setAuthError(message: String) {
+        _uiState.update { it.copy(authError = message, isAuthLoading = false) }
+    }
+
+    fun signInWithGoogleIdToken(idToken: String, onSuccess: () -> Unit) {
+        _uiState.update { it.copy(isAuthLoading = true, authError = null) }
+        viewModelScope.launch {
+            authRepository.signInWithGoogleIdToken(idToken)
+                .onSuccess { user ->
+                    val uid = user.uid
+                    gardenRepository.ensureUserProfile(uid)
+                    _uiState.update {
+                        it.copy(
+                            isSignedIn = true,
+                            userEmail = user.email,
+                            isAuthLoading = false,
+                            authError = null,
+                            isCloudConnected = gardenRepository.isCloudAvailable
+                        )
+                    }
+                    syncFromCloud(uid)
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isAuthLoading = false,
+                            authError = err.message ?: "Не удалось войти через Google."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun syncFromCloud(uid: String? = authRepository.currentUserId) {
+        if (uid == null || !gardenRepository.isCloudAvailable) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            gardenRepository.loadAllUserData(uid)
+                .onSuccess { remote ->
+                    val hasRemoteData = remote.fields.isNotEmpty() ||
+                        remote.irrigation.isNotEmpty() ||
+                        remote.works.isNotEmpty() ||
+                        remote.treatments.isNotEmpty() ||
+                        remote.otherExpenses.isNotEmpty() ||
+                        remote.harvestSales.isNotEmpty() ||
+                        remote.tasks.isNotEmpty()
+                    if (hasRemoteData) {
+                        updateAndPersist { current ->
+                            current.copy(
+                                fields = remote.fields,
+                                irrigationRecords = remote.irrigation,
+                                workRecords = remote.works,
+                                treatmentRecords = remote.treatments,
+                                otherExpenseRecords = remote.otherExpenses,
+                                harvestRecords = remote.harvestSales,
+                                plannerTasks = remote.tasks,
+                                selectedFieldId = remote.fields.firstOrNull()?.id,
+                                isLoading = false,
+                                isCloudConnected = true
+                            )
+                        }
+                        remote.tasks.forEach { task ->
+                            val plotName = remote.fields.firstOrNull { it.id == task.fieldId }?.name
+                            TaskReminderScheduler.schedule(getApplication(), task, plotName)
+                        }
+                    } else {
+                        _uiState.update { it.copy(isLoading = false, isCloudConnected = true) }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Ошибка загрузки из облака: ${err.message ?: "нет связи"}"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun signOut(onDone: () -> Unit) {
+        _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
+        authRepository.signOut()
+        updateAndPersist {
+            GardenUiState(
+                isSignedIn = false,
+                userEmail = null,
+                isCloudConnected = false
+            )
+        }
+        onDone()
+    }
+
+    fun deleteAccount(onDone: () -> Unit) {
+        val uid = authRepository.currentUserId ?: return
+        _uiState.update { it.copy(isLoading = true) }
+        viewModelScope.launch {
+            gardenRepository.deleteAllUserData(uid)
+            authRepository.deleteAccount()
+                .onSuccess {
+                    _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
+                    updateAndPersist {
+                        GardenUiState(isSignedIn = false, userEmail = null, isCloudConnected = false)
+                    }
+                    onDone()
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Не удалось удалить аккаунт (возможно, нужно выйти и войти снова): ${err.message ?: ""}"
+                        )
+                    }
+                }
         }
     }
 
@@ -279,7 +407,7 @@ class GardenViewModel(
 
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.deleteField(uid, fieldId) }
+            viewModelScope.launch { gardenRepository.deleteFieldAndRecords(uid, fieldId) }
         }
     }
 
@@ -298,11 +426,17 @@ class GardenViewModel(
             }
             state.copy(irrigationRecords = list, errorMessage = null)
         }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveIrrigation(uid, saved) }
+        }
     }
 
     fun deleteIrrigation(id: String) {
         updateAndPersist { state ->
             state.copy(irrigationRecords = state.irrigationRecords.filterNot { it.id == id })
+        }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "irrigation", id) }
         }
     }
 
@@ -321,11 +455,17 @@ class GardenViewModel(
             }
             state.copy(workRecords = list, errorMessage = null)
         }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveWork(uid, saved) }
+        }
     }
 
     fun deleteWork(id: String) {
         updateAndPersist { state ->
             state.copy(workRecords = state.workRecords.filterNot { it.id == id })
+        }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "works", id) }
         }
     }
 
@@ -344,11 +484,17 @@ class GardenViewModel(
             }
             state.copy(treatmentRecords = list, errorMessage = null)
         }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveTreatment(uid, saved) }
+        }
     }
 
     fun deleteTreatment(id: String) {
         updateAndPersist { state ->
             state.copy(treatmentRecords = state.treatmentRecords.filterNot { it.id == id })
+        }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "treatments", id) }
         }
     }
 
@@ -367,11 +513,17 @@ class GardenViewModel(
             }
             state.copy(otherExpenseRecords = list, errorMessage = null)
         }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveOtherExpense(uid, saved) }
+        }
     }
 
     fun deleteOtherExpense(id: String) {
         updateAndPersist { state ->
             state.copy(otherExpenseRecords = state.otherExpenseRecords.filterNot { it.id == id })
+        }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "other_expenses", id) }
         }
     }
 
@@ -390,11 +542,17 @@ class GardenViewModel(
             }
             state.copy(harvestRecords = list, errorMessage = null)
         }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveHarvestSale(uid, saved) }
+        }
     }
 
     fun deleteHarvest(id: String) {
         updateAndPersist { state ->
             state.copy(harvestRecords = state.harvestRecords.filterNot { it.id == id })
+        }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "sales", id) }
         }
     }
 
@@ -417,6 +575,9 @@ class GardenViewModel(
             state.copy(plannerTasks = list, errorMessage = null)
         }
         TaskReminderScheduler.schedule(getApplication(), saved, plotName)
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveTask(uid, saved) }
+        }
     }
 
     fun toggleTaskCompleted(id: String) {
@@ -441,6 +602,9 @@ class GardenViewModel(
                 val plotName = _uiState.value.fields.firstOrNull { it.id == task.fieldId }?.name
                 TaskReminderScheduler.schedule(getApplication(), task, plotName)
             }
+            authRepository.currentUserId?.let { uid ->
+                if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveTask(uid, task) }
+            }
         }
     }
 
@@ -448,6 +612,9 @@ class GardenViewModel(
         TaskReminderScheduler.cancel(getApplication(), id)
         updateAndPersist { state ->
             state.copy(plannerTasks = state.plannerTasks.filterNot { it.id == id })
+        }
+        authRepository.currentUserId?.let { uid ->
+            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "tasks", id) }
         }
     }
 

@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "205358101481",
+    "project_id": "adil-farm",
+    "storage_bucket": "adil-farm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:205358101481:android:8de41e0f3180d2927f1178",
+        "android_client_info": {
+          "package_name": "com.adilfarm.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "205358101481-rpim06klsl8j7hghv18lnr5rm60fs7jd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.adilfarm.app",
+            "certificate_hash": "d34e67bf5e294b8dddd9cfca76c268fe55540156"
+          }
+        },
+        {
+          "client_id": "205358101481-tdgei38r8ieg8q0celghk3pg7alh959c.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDiHK5B9LDKooCV7uku9QljdSnPWYJ1lP4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "205358101481-tdgei38r8ieg8q0celghk3pg7alh959c.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

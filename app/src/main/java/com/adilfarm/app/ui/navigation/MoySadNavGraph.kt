@@ -18,10 +18,12 @@ import com.adilfarm.app.ui.screens.field.PlannerScreen
 import com.adilfarm.app.ui.screens.field.ReportScreen
 import com.adilfarm.app.ui.screens.field.TreatmentFertilizerScreen
 import com.adilfarm.app.ui.screens.field.WorkScreen
+import com.adilfarm.app.ui.screens.auth.LoginScreen
 import com.adilfarm.app.ui.screens.home.HomeScreen
 import com.adilfarm.app.ui.viewmodel.GardenViewModel
 
 private object Routes {
+    const val LOGIN = "login"
     const val HOME = "home"
     const val GLOBAL_REPORT = "report/all"
     const val FIELD = "field/{fieldId}"
@@ -40,8 +42,23 @@ fun MoySadNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = Routes.HOME
+        startDestination = if (uiState.isSignedIn) Routes.HOME else Routes.LOGIN
     ) {
+        composable(Routes.LOGIN) {
+            LoginScreen(
+                isLoading = uiState.isAuthLoading,
+                errorMessage = uiState.authError,
+                onGoogleIdToken = { token ->
+                    viewModel.signInWithGoogleIdToken(token) {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(Routes.LOGIN) { inclusive = true }
+                        }
+                    }
+                },
+                onError = { msg -> viewModel.setAuthError(msg) }
+            )
+        }
+
         composable(Routes.HOME) {
             HomeScreen(
                 uiState = uiState,
@@ -60,6 +77,20 @@ fun MoySadNavGraph(
                 },
                 onOpenGlobalReport = {
                     navController.navigate(Routes.GLOBAL_REPORT)
+                },
+                onSignOut = {
+                    viewModel.signOut {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+                onDeleteAccount = {
+                    viewModel.deleteAccount {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
                 },
                 onClearError = { viewModel.clearError() }
             )
