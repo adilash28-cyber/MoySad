@@ -92,6 +92,7 @@ fun HomeScreen(
     onDeleteField: (String) -> Unit,
     onOpenField: (String) -> Unit,
     onOpenGlobalReport: () -> Unit,
+    onOpenLogin: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
     onClearError: () -> Unit
@@ -385,50 +386,88 @@ fun HomeScreen(
         )
     }
     if (showAccountDialog) {
-        AlertDialog(
-            onDismissRequest = { showAccountDialog = false },
-            shape = RoundedCornerShape(20.dp),
-            title = { Text("Аккаунт") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = uiState.userEmail ?: "Google-аккаунт",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = PrimaryText
-                    )
-                    Text(
-                        text = if (uiState.isCloudConnected) "Облако Firebase подключено." else "Ожидание подключения к облаку.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SecondaryText
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
+        if (uiState.isGuestMode && !uiState.isSignedIn) {
+            AlertDialog(
+                onDismissRequest = { showAccountDialog = false },
+                shape = RoundedCornerShape(20.dp),
+                title = { Text("Пробный режим") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Осталось дней: ${uiState.trialDaysLeft}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText
+                        )
+                        Text(
+                            text = "Сейчас ваши данные сохраняются на телефоне. Войдите через Google, чтобы сохранить всё в облако без потерь.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SecondaryText
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAccountDialog = false }) {
+                        Text("Закрыть", color = SecondaryText)
+                    }
+                },
+                confirmButton = {
                     TextButton(
                         onClick = {
                             showAccountDialog = false
-                            confirmDeleteAccount = true
+                            onOpenLogin()
                         }
                     ) {
-                        Text("Удалить аккаунт и данные", color = DangerRed)
+                        Text("Войти через Google", color = DarkGreen, fontWeight = FontWeight.Bold)
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAccountDialog = false }) {
-                    Text("Закрыть", color = SecondaryText)
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showAccountDialog = false
-                        onSignOut()
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { showAccountDialog = false },
+                shape = RoundedCornerShape(20.dp),
+                title = { Text("Аккаунт") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = uiState.userEmail ?: "Google-аккаунт",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText
+                        )
+                        Text(
+                            text = if (uiState.isCloudConnected) "Облако Firebase подключено." else "Ожидание подключения к облаку.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SecondaryText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(
+                            onClick = {
+                                showAccountDialog = false
+                                confirmDeleteAccount = true
+                            }
+                        ) {
+                            Text("Удалить аккаунт и данные", color = DangerRed)
+                        }
                     }
-                ) {
-                    Text("Выйти", color = DarkGreen, fontWeight = FontWeight.Bold)
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAccountDialog = false }) {
+                        Text("Закрыть", color = SecondaryText)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showAccountDialog = false
+                            onSignOut()
+                        }
+                    ) {
+                        Text("Выйти", color = DarkGreen, fontWeight = FontWeight.Bold)
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 
     if (confirmDeleteAccount) {

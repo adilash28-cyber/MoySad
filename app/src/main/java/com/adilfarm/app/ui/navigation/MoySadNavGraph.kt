@@ -42,14 +42,23 @@ fun MoySadNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = if (uiState.isSignedIn) Routes.HOME else Routes.LOGIN
+        startDestination = if (uiState.isSignedIn || (uiState.isGuestMode && !uiState.trialExpired)) Routes.HOME else Routes.LOGIN
     ) {
         composable(Routes.LOGIN) {
             LoginScreen(
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
+                trialDaysLeft = uiState.trialDaysLeft,
+                trialExpired = uiState.trialExpired,
                 onGoogleIdToken = { token ->
                     viewModel.signInWithGoogleIdToken(token) {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(Routes.LOGIN) { inclusive = true }
+                        }
+                    }
+                },
+                onContinueAsGuest = {
+                    viewModel.startGuestMode {
                         navController.navigate(Routes.HOME) {
                             popUpTo(Routes.LOGIN) { inclusive = true }
                         }
@@ -77,6 +86,9 @@ fun MoySadNavGraph(
                 },
                 onOpenGlobalReport = {
                     navController.navigate(Routes.GLOBAL_REPORT)
+                },
+                onOpenLogin = {
+                    navController.navigate(Routes.LOGIN)
                 },
                 onSignOut = {
                     viewModel.signOut {

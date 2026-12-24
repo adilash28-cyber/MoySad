@@ -4,18 +4,21 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -23,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -58,7 +66,10 @@ import com.google.android.gms.common.api.ApiException
 fun LoginScreen(
     isLoading: Boolean,
     errorMessage: String?,
+    trialDaysLeft: Int,
+    trialExpired: Boolean,
     onGoogleIdToken: (String) -> Unit,
+    onContinueAsGuest: () -> Unit,
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -173,13 +184,18 @@ fun LoginScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
-                            text = "Вход в аккаунт",
+                            text = if (trialExpired) "Пробный период завершён" else "Вход в аккаунт",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryText
+                            color = PrimaryText,
+                            textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Войдите через Google, чтобы ваши участки, записи и отчёты безопасно хранились в облаке и не терялись при смене телефона.",
+                            text = if (trialExpired) {
+                                "7 дней пробного режима подошли к концу. Войдите через Google, чтобы сохранить все ваши данные в облако и продолжить работу."
+                            } else {
+                                "Войдите через Google, чтобы ваши участки, записи и отчёты безопасно хранились в облаке и не терялись при смене телефона."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText,
                             textAlign = TextAlign.Center
@@ -200,32 +216,133 @@ fun LoginScreen(
                                 modifier = Modifier.size(32.dp)
                             )
                         } else {
-                            Button(
+                            // Привычная официальная кнопка Google (белый фон, рамка, цветная иконка G)
+                            OutlinedButton(
                                 onClick = {
                                     if (webClientId.isBlank()) {
                                         onError("Не найден default_web_client_id. Проверьте файл app/google-services.json.")
                                     } else {
                                         launching = true
-                                        launcher.launch(googleSignInClient.signInIntent)
+                                        // Сбрасываем кэш Google Sign-In, чтобы всегда показывать выбор аккаунта
+                                        googleSignInClient.signOut().addOnCompleteListener {
+                                            launcher.launch(googleSignInClient.signInIntent)
+                                        }
                                     }
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(50.dp),
                                 shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
-                            ) {
-                                Text(
-                                    text = "Войти через Google",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SurfaceWhite
+                                border = BorderStroke(1.dp, Color(0xFFDADCE0)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.White,
+                                    contentColor = Color(0xFF3C4043)
                                 )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    GoogleGLogo(modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = "Войти через Google",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF3C4043)
+                                    )
+                                }
+                            }
+
+                            if (!trialExpired) {
+                                Button(
+                                    onClick = onContinueAsGuest,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PrimaryGreen,
+                                        contentColor = SurfaceWhite
+                                    )
+                                ) {
+                                    val label = if (trialDaysLeft >= 7) {
+                                        "Попробовать без входа (7 дней)"
+                                    } else {
+                                        "Продолжить без входа ($trialDaysLeft дн.)"
+                                    }
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = SurfaceWhite
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GoogleGLogo(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.21f
+        val inset = stroke / 2f
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        val topLeft = Offset(inset, inset)
+
+        // Красная верхняя дуга
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -140f,
+            sweepAngle = 100f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Жёлтая левая дуга
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 135f,
+            sweepAngle = 85f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Зелёная нижняя дуга
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 40f,
+            sweepAngle = 95f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Синяя правая дуга
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -10f,
+            sweepAngle = 55f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Горизонтальная синяя перекладина
+        val y = size.height / 2f
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.50f, y),
+            end = Offset(size.width - inset / 2f, y),
+            strokeWidth = stroke,
+            cap = StrokeCap.Butt
+        )
     }
 }

@@ -1,6 +1,7 @@
 package com.adilfarm.app.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.adilfarm.app.data.local.LocalGardenSnapshot
@@ -39,6 +40,9 @@ data class GardenUiState(
     val isAuthLoading: Boolean = false,
     val authError: String? = null,
     val isSignedIn: Boolean = false,
+    val isGuestMode: Boolean = false,
+    val trialDaysLeft: Int = 7,
+    val trialExpired: Boolean = false,
     val userEmail: String? = null,
     val errorMessage: String? = null,
     val isCloudConnected: Boolean = false
@@ -149,6 +153,10 @@ class GardenViewModel(
     private val localStorage = LocalGardenStorage(application.applicationContext)
     private val authRepository = AuthRepository()
     private val gardenRepository = GardenRepository()
+    private val trialPrefs = application.applicationContext.getSharedPreferences(
+        "adil_farm_trial",
+        Context.MODE_PRIVATE
+    )
 
     private val _uiState = MutableStateFlow(GardenUiState())
     val uiState: StateFlow<GardenUiState> = _uiState.asStateFlow()
@@ -156,6 +164,8 @@ class GardenViewModel(
     init {
         val snapshot = localStorage.load()
         val uid = authRepository.currentUserId
+        val trialState = computeTrialState()
+        val guestActive = uid == null && trialPrefs.getBoolean(KEY_GUEST_ACTIVE, false) && !trialState.second
         _uiState.update {
             it.copy(
                 fields = snapshot.fields,
@@ -167,6 +177,9 @@ class GardenViewModel(
                 plannerTasks = snapshot.tasks,
                 selectedFieldId = snapshot.fields.firstOrNull()?.id,
                 isSignedIn = uid != null,
+                isGuestMode = guestActive,
+                trialDaysLeft = trialState.first,
+                trialExpired = trialState.second,
                 userEmail = authRepository.currentUserEmail,
                 isCloudConnected = gardenRepository.isCloudAvailable && uid != null
             )
@@ -176,27 +189,83 @@ class GardenViewModel(
         }
     }
 
+    private fun computeTrialState(): Pair<Int, Boolean> {
+        val startMs = trialPrefs.getLong(KEY_TRIAL_START_MS, 0L)
+        if (startMs == 0L) return TRIAL_DAYS to false
+        val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+        val elapsedDays = (elapsedMs / DAY_MS).toInt()
+        val daysLeft = (TRIAL_DAYS - elapsedDays).coerceAtLeast(0)
+        return daysLeft to (daysLeft == 0)
+    }
+
+    fun startGuestMode(onEnter: () -> Unit) {
+        val trialState = computeTrialState()
+        if (trialState.second) {
+            _uiState.update {
+                it.copy(
+                    trialDaysLeft = 0,
+                    trialExpired = true,
+                    isGuestMode = false
+                )
+            }
+            return
+        }
+        if (trialPrefs.getLong(KEY_TRIAL_START_MS, 0L) == 0L) {
+            trialPrefs.edit().putLong(KEY_TRIAL_START_MS, System.currentTimeMillis()).apply()
+        }
+        trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, true).apply()
+        val updated = computeTrialState()
+        _uiState.update {
+            it.copy(
+                isGuestMode = true,
+                trialDaysLeft = updated.first,
+                trialExpired = updated.second,
+                authError = null
+            )
+        }
+        onEnter()
+    }
+
     fun setAuthError(message: String) {
         _uiState.update { it.copy(authError = message, isAuthLoading = false) }
     }
 
     fun signInWithGoogleIdToken(idToken: String, onSuccess: () -> Unit) {
+        val wasGuest = _uiState.value.isGuestMode || trialPrefs.getBoolean(KEY_GUEST_ACTIVE, false)
+        val localSnapshot = if (wasGuest) {
+            val s = _uiState.value
+            LocalGardenSnapshot(
+                fields = s.fields,
+                irrigation = s.irrigationRecords,
+                works = s.workRecords,
+                treatments = s.treatmentRecords,
+                otherExpenses = s.otherExpenseRecords,
+                harvestSales = s.harvestRecords,
+                tasks = s.plannerTasks
+            )
+        } else null
         _uiState.update { it.copy(isAuthLoading = true, authError = null) }
         viewModelScope.launch {
             authRepository.signInWithGoogleIdToken(idToken)
                 .onSuccess { user ->
                     val uid = user.uid
                     gardenRepository.ensureUserProfile(uid)
+                    trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
                     _uiState.update {
                         it.copy(
                             isSignedIn = true,
+                            isGuestMode = false,
                             userEmail = user.email,
                             isAuthLoading = false,
                             authError = null,
                             isCloudConnected = gardenRepository.isCloudAvailable
                         )
                     }
-                    syncFromCloud(uid)
+                    if (localSnapshot != null && hasAnyData(localSnapshot)) {
+                        mergeAndSyncGuestData(uid, localSnapshot)
+                    } else {
+                        syncFromCloud(uid)
+                    }
                     onSuccess()
                 }
                 .onFailure { err ->
@@ -257,12 +326,93 @@ class GardenViewModel(
         }
     }
 
+    private fun hasAnyData(s: LocalGardenSnapshot): Boolean =
+        s.fields.isNotEmpty() || s.irrigation.isNotEmpty() || s.works.isNotEmpty() ||
+            s.treatments.isNotEmpty() || s.otherExpenses.isNotEmpty() ||
+            s.harvestSales.isNotEmpty() || s.tasks.isNotEmpty()
+
+    private fun mergeAndSyncGuestData(uid: String, local: LocalGardenSnapshot) {
+        if (!gardenRepository.isCloudAvailable) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            gardenRepository.loadAllUserData(uid)
+                .onSuccess { remote ->
+                    val remoteFieldIds = remote.fields.map { it.id }.toSet()
+                    val remoteIrrIds = remote.irrigation.map { it.id }.toSet()
+                    val remoteWorkIds = remote.works.map { it.id }.toSet()
+                    val remoteTreatIds = remote.treatments.map { it.id }.toSet()
+                    val remoteOtherIds = remote.otherExpenses.map { it.id }.toSet()
+                    val remoteHarvestIds = remote.harvestSales.map { it.id }.toSet()
+                    val remoteTaskIds = remote.tasks.map { it.id }.toSet()
+
+                    val localOnlyFields = local.fields.filter { it.id !in remoteFieldIds }
+                    val localOnlyIrr = local.irrigation.filter { it.id !in remoteIrrIds }
+                    val localOnlyWorks = local.works.filter { it.id !in remoteWorkIds }
+                    val localOnlyTreats = local.treatments.filter { it.id !in remoteTreatIds }
+                    val localOnlyOthers = local.otherExpenses.filter { it.id !in remoteOtherIds }
+                    val localOnlyHarvest = local.harvestSales.filter { it.id !in remoteHarvestIds }
+                    val localOnlyTasks = local.tasks.filter { it.id !in remoteTaskIds }
+
+                    // Загружаем в облако все новые гостевые записи без перезаписи существующих
+                    localOnlyFields.forEach { gardenRepository.saveField(uid, it) }
+                    localOnlyIrr.forEach { gardenRepository.saveIrrigation(uid, it) }
+                    localOnlyWorks.forEach { gardenRepository.saveWork(uid, it) }
+                    localOnlyTreats.forEach { gardenRepository.saveTreatment(uid, it) }
+                    localOnlyOthers.forEach { gardenRepository.saveOtherExpense(uid, it) }
+                    localOnlyHarvest.forEach { gardenRepository.saveHarvestSale(uid, it) }
+                    localOnlyTasks.forEach { gardenRepository.saveTask(uid, it) }
+
+                    val mergedFields = remote.fields + localOnlyFields
+                    val mergedIrr = remote.irrigation + localOnlyIrr
+                    val mergedWorks = remote.works + localOnlyWorks
+                    val mergedTreats = remote.treatments + localOnlyTreats
+                    val mergedOthers = remote.otherExpenses + localOnlyOthers
+                    val mergedHarvest = remote.harvestSales + localOnlyHarvest
+                    val mergedTasks = remote.tasks + localOnlyTasks
+
+                    updateAndPersist { current ->
+                        current.copy(
+                            fields = mergedFields,
+                            irrigationRecords = mergedIrr,
+                            workRecords = mergedWorks,
+                            treatmentRecords = mergedTreats,
+                            otherExpenseRecords = mergedOthers,
+                            harvestRecords = mergedHarvest,
+                            plannerTasks = mergedTasks,
+                            selectedFieldId = current.selectedFieldId
+                                ?.takeIf { id -> mergedFields.any { it.id == id } }
+                                ?: mergedFields.firstOrNull()?.id,
+                            isLoading = false,
+                            isCloudConnected = true
+                        )
+                    }
+                    mergedTasks.forEach { task ->
+                        val plotName = mergedFields.firstOrNull { it.id == task.fieldId }?.name
+                        TaskReminderScheduler.schedule(getApplication(), task, plotName)
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Ошибка объединения данных с облаком: ${err.message ?: "нет связи"}"
+                        )
+                    }
+                }
+        }
+    }
+
     fun signOut(onDone: () -> Unit) {
         _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
         authRepository.signOut()
+        trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
+        val trialState = computeTrialState()
         updateAndPersist {
             GardenUiState(
                 isSignedIn = false,
+                isGuestMode = false,
+                trialDaysLeft = trialState.first,
+                trialExpired = trialState.second,
                 userEmail = null,
                 isCloudConnected = false
             )
@@ -622,3 +772,9 @@ class GardenViewModel(
         _uiState.update { it.copy(errorMessage = null) }
     }
 }
+
+
+private const val KEY_TRIAL_START_MS = "trial_start_ms"
+private const val KEY_GUEST_ACTIVE = "guest_active"
+private const val TRIAL_DAYS = 7
+private const val DAY_MS = 24L * 60L * 60L * 1000L
