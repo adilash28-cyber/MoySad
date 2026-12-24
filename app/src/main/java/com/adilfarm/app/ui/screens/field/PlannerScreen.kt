@@ -1,0 +1,358 @@
+package com.adilfarm.app.ui.screens.field
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.adilfarm.app.R
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.adilfarm.app.domain.model.PlannerTask
+import com.adilfarm.app.ui.components.farmTextFieldColors
+import com.adilfarm.app.ui.components.ConfirmDeleteDialog
+import com.adilfarm.app.ui.components.DatePickerField
+import com.adilfarm.app.ui.components.formatEpochDay
+import com.adilfarm.app.ui.theme.CardBorder
+import com.adilfarm.app.ui.theme.DangerRed
+import com.adilfarm.app.ui.theme.DarkGreen
+import com.adilfarm.app.ui.theme.LightBackground
+import com.adilfarm.app.ui.theme.PrimaryGreen
+import com.adilfarm.app.ui.theme.PrimaryText
+import com.adilfarm.app.ui.theme.SecondaryText
+import com.adilfarm.app.ui.theme.SurfaceWhite
+import java.time.LocalDate
+
+@Composable
+fun PlannerScreen(
+    fieldId: String,
+    fieldName: String,
+    tasks: List<PlannerTask>,
+    onSave: (PlannerTask) -> Unit,
+    onToggleComplete: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    var editingTask by remember { mutableStateOf<PlannerTask?>(null) }
+    var showForm by remember { mutableStateOf(false) }
+    var taskToDelete by remember { mutableStateOf<PlannerTask?>(null) }
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { }
+    )
+
+    val sortedTasks = remember(tasks) {
+        tasks.sortedWith(compareBy<PlannerTask> { it.isCompleted }.thenBy { it.dueDateEpochDay })
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.bg_section_planner),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    editingTask = null
+                    showForm = true
+                },
+                shape = CircleShape,
+                containerColor = PrimaryGreen,
+                contentColor = SurfaceWhite,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 20.dp)
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Назад",
+                        tint = DarkGreen
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Планировщик",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = DarkGreen
+                    )
+                    Text(
+                        text = fieldName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (sortedTasks.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Запланированных задач пока нет",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SecondaryText
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(sortedTasks, key = { it.id }) { task ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    editingTask = task
+                                    showForm = true
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                            border = BorderStroke(1.dp, CardBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = task.isCompleted,
+                                    onCheckedChange = { onToggleComplete(task.id) },
+                                    colors = CheckboxDefaults.colors(checkedColor = PrimaryGreen)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = task.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (task.isCompleted) SecondaryText else PrimaryText,
+                                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null
+                                    )
+                                    Text(
+                                        text = formatEpochDay(task.dueDateEpochDay) +
+                                            if (task.isCompleted) " • Выполнено" else " • Не выполнено",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = SecondaryText
+                                    )
+                                    if (task.note.isNotBlank()) {
+                                        Text(
+                                            text = task.note,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { taskToDelete = task }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = "Удалить",
+                                        tint = DangerRed.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    if (showForm) {
+        PlannerFormDialog(
+            fieldId = fieldId,
+            initial = editingTask,
+            onDismiss = { showForm = false },
+            onSave = { task ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                onSave(task)
+                showForm = false
+            }
+        )
+    }
+
+    taskToDelete?.let { task ->
+        ConfirmDeleteDialog(
+            title = "Удалить задачу?",
+            message = "Задача «${task.title}» будет удалена.",
+            onDismiss = { taskToDelete = null },
+            onConfirmDelete = {
+                onDelete(task.id)
+                taskToDelete = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun PlannerFormDialog(
+    fieldId: String,
+    initial: PlannerTask?,
+    onDismiss: () -> Unit,
+    onSave: (PlannerTask) -> Unit
+) {
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var dateEpochDay by remember {
+        mutableStateOf(initial?.dueDateEpochDay ?: LocalDate.now().toEpochDay())
+    }
+    var note by remember { mutableStateOf(initial?.note ?: "") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        title = { Text(if (initial == null) "Новая задача" else "Редактировать задачу") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Название задачи *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
+                )
+                DatePickerField(
+                    label = "Дата выполнения",
+                    epochDay = dateEpochDay,
+                    onDateSelected = { dateEpochDay = it }
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Примечание (необязательно)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
+                )
+                Text(
+                    text = "Напоминания и повторение задач настроим после вашего уточнения.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SecondaryText
+                )
+                errorText?.let {
+                    Text(text = it, color = DangerRed, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена", color = SecondaryText)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (title.isBlank()) {
+                        errorText = "Введите название задачи"
+                        return@Button
+                    }
+                    onSave(
+                        PlannerTask(
+                            id = initial?.id ?: "",
+                            title = title.trim(),
+                            dueDateEpochDay = dateEpochDay,
+                            note = note.trim(),
+                            isCompleted = initial?.isCompleted ?: false,
+                            reminderMinutesBefore = 24L * 60L,
+                            recurrenceRule = null,
+                            fieldId = initial?.fieldId ?: fieldId
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+            ) {
+                Text("Сохранить")
+            }
+        }
+    )
+}

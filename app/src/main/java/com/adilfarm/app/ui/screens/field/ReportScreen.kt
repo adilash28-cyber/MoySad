@@ -1,0 +1,648 @@
+package com.adilfarm.app.ui.screens.field
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.adilfarm.app.R
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.adilfarm.app.ui.components.formatMoney
+import com.adilfarm.app.ui.theme.CardBorder
+import com.adilfarm.app.ui.theme.DangerRed
+import com.adilfarm.app.ui.theme.DarkGreen
+import com.adilfarm.app.ui.theme.LightBackground
+import com.adilfarm.app.ui.theme.IrrigationBlue
+import com.adilfarm.app.ui.theme.PrimaryGreen
+import com.adilfarm.app.ui.theme.PrimaryText
+import com.adilfarm.app.ui.theme.LightGreen
+import com.adilfarm.app.ui.theme.SecondaryText
+import com.adilfarm.app.ui.theme.SurfaceWhite
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.adilfarm.app.ui.export.ReportExporter
+import com.adilfarm.app.ui.viewmodel.GardenUiState
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun ReportScreen(
+    fieldId: String?,
+    fieldName: String? = null,
+    isGlobalReport: Boolean = false,
+    uiState: GardenUiState,
+    onBack: () -> Unit
+) {
+    val years = remember(uiState) { uiState.availableReportYears() }
+    var selectedYear by remember(years) { mutableStateOf(years.firstOrNull() ?: LocalDate.now().year) }
+    var selectedFieldId by remember(fieldId, isGlobalReport) {
+        mutableStateOf(if (isGlobalReport) null else fieldId)
+    }
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Финансы, 1 = Полив
+    var exportMenuExpanded by remember { mutableStateOf(false) }
+    var savedReport by remember { mutableStateOf<ReportExporter.SavedReport?>(null) }
+    val context = LocalContext.current
+
+    val summary = remember(uiState, selectedYear, selectedFieldId) {
+        uiState.buildReport(
+            year = selectedYear,
+            fieldId = selectedFieldId
+        )
+    }
+
+    val today = LocalDate.now()
+    val dateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru", "RU"))
+    val periodText = if (selectedYear == today.year) {
+        "1 января $selectedYear — ${today.format(dateFmt)}"
+    } else {
+        "1 января $selectedYear — 31 декабря $selectedYear"
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.bg_section_report),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+    Scaffold(
+        containerColor = Color.Transparent
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Назад",
+                        tint = DarkGreen
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isGlobalReport) "Общий отчёт" else "Отчёт • ${fieldName ?: ""}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = DarkGreen
+                    )
+                    Text(
+                        text = periodText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                }
+                Box {
+                    IconButton(onClick = { exportMenuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = "Экспорт отчёта",
+                            tint = DarkGreen
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = exportMenuExpanded,
+                        onDismissRequest = { exportMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Excel (.xlsx)") },
+                            onClick = {
+                                exportMenuExpanded = false
+                                ReportExporter.exportExcel(context, uiState, selectedYear, selectedFieldId)
+                                    .onSuccess { report -> savedReport = report }
+                                    .onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "Ошибка сохранения Excel: ${err.message ?: "неизвестная"}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("PDF (.pdf)") },
+                            onClick = {
+                                exportMenuExpanded = false
+                                ReportExporter.exportPdf(context, uiState, selectedYear, selectedFieldId)
+                                    .onSuccess { report -> savedReport = report }
+                                    .onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "Ошибка сохранения PDF: ${err.message ?: "неизвестная"}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (isGlobalReport) {
+                var expanded by remember { mutableStateOf(false) }
+                val selectedLabel = if (selectedFieldId == null) {
+                    "Все участки"
+                } else {
+                    uiState.fields.firstOrNull { it.id == selectedFieldId }?.name ?: "Все участки"
+                }
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DarkGreen
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Выбрать участок",
+                                tint = DarkGreen
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier.fillMaxWidth(0.88f)
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Все участки",
+                                    fontWeight = if (selectedFieldId == null) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedFieldId == null) DarkGreen else com.adilfarm.app.ui.theme.PrimaryText
+                                )
+                            },
+                            onClick = {
+                                selectedFieldId = null
+                                expanded = false
+                            }
+                        )
+                        uiState.fields.forEach { field ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = field.name,
+                                        fontWeight = if (selectedFieldId == field.id) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selectedFieldId == field.id) DarkGreen else com.adilfarm.app.ui.theme.PrimaryText
+                                    )
+                                },
+                                onClick = {
+                                    selectedFieldId = field.id
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(years) { year ->
+                    FilterChip(
+                        selected = selectedYear == year,
+                        onClick = { selectedYear = year },
+                        label = { Text(year.toString()) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Переключатель вкладок: Финансы / Полив
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    label = { Text("Финансы") },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    label = { Text("Полив") },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (selectedTab == 0) {
+            // 1. Отдельная подчёркнутая карточка итоговых доходов
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = LightGreen),
+                border = BorderStroke(1.5.dp, DarkGreen.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Итого доходы",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkGreen
+                    )
+                    Text(
+                        text = "Продажа урожая",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formatMoney(summary.harvestIncome),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkGreen
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 2. Карточка расходов: сначала обычным шрифтом подпункты, внизу крупный выделенный итог
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, CardBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ReportSubItem("Работы", formatMoney(summary.workExpenses))
+                    ReportSubItem("Защита и удобрения", formatMoney(summary.treatmentFertilizerExpenses))
+                    ReportSubItem("Прочие расходы", formatMoney(summary.otherExpenses))
+
+                    HorizontalDivider(color = DangerRed.copy(alpha = 0.25f), thickness = 1.dp)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DangerRed.copy(alpha = 0.08f))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Итого расходы",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DangerRed
+                        )
+                        Text(
+                            text = formatMoney(summary.totalExpenses),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DangerRed
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3. Главный итог — чистый результат
+            val isProfit = summary.netResult >= 0
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isProfit) DarkGreen else DangerRed
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Чистый результат",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SurfaceWhite.copy(alpha = 0.9f)
+                    )
+                    Text(
+                        text = formatMoney(summary.netResult),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SurfaceWhite
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Полив и планировщик не включаются в расходы. Экспорт в Excel (.xlsx) и PDF (.pdf) добавим на Этапе 6.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SecondaryText
+            )
+            } else {
+                val filteredIrrigation = remember(uiState.irrigationRecords, selectedYear, selectedFieldId) {
+                    uiState.irrigationRecords
+                        .filter { rec ->
+                            val recYear = LocalDate.ofEpochDay(rec.dateEpochDay).year
+                            val matchesYear = recYear == selectedYear
+                            val matchesField = selectedFieldId == null || rec.fieldId == selectedFieldId
+                            matchesYear && matchesField
+                        }
+                        .sortedByDescending { it.dateEpochDay }
+                }
+                val totalMinutes = filteredIrrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
+                val totalHours = totalMinutes / 60
+                val remMinutes = totalMinutes % 60
+                val count = filteredIrrigation.size
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = IrrigationBlue.copy(alpha = 0.10f).compositeOver(SurfaceWhite)),
+                    border = BorderStroke(1.5.dp, IrrigationBlue.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Всего полива",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = IrrigationBlue
+                        )
+                        Text(
+                            text = "$totalHours ч $remMinutes мин",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = IrrigationBlue
+                        )
+                        Text(
+                            text = pluralizeIrrigation(count),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SecondaryText
+                        )
+                    }
+                }
+
+                if (selectedFieldId == null && uiState.fields.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "По участкам",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryText
+                            )
+                            uiState.fields.forEach { field ->
+                                val fieldRecs = filteredIrrigation.filter { it.fieldId == field.id }
+                                val fMin = fieldRecs.sumOf { it.durationHours * 60 + it.durationMinutes }
+                                val fH = fMin / 60
+                                val fM = fMin % 60
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = field.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = PrimaryText
+                                        )
+                                        Text(
+                                            text = pluralizeIrrigation(fieldRecs.size),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                    Text(
+                                        text = "$fH ч $fM мин",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IrrigationBlue
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (filteredIrrigation.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Даты полива",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryText
+                            )
+                            filteredIrrigation.forEach { rec ->
+                                val recDate = LocalDate.ofEpochDay(rec.dateEpochDay).format(dateFmt)
+                                val plotName = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = recDate,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = PrimaryText
+                                        )
+                                        if (selectedFieldId == null && !plotName.isNullOrBlank()) {
+                                            Text(
+                                                text = plotName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = SecondaryText
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${rec.durationHours} ч ${rec.durationMinutes} мин",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = IrrigationBlue
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+    }
+    savedReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = { savedReport = null },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Отчёт сохранён") },
+            text = {
+                Text("Файл «${report.fileName}» сохранён в папку «${report.locationLabel}».")
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        ReportExporter.shareSavedReport(context, report)
+                        savedReport = null
+                    }
+                ) {
+                    Text("Поделиться", color = PrimaryGreen)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { savedReport = null }) {
+                    Text("Готово", color = DarkGreen, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ReportSubItem(
+    label: String,
+    value: String
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = SecondaryText
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = DangerRed
+        )
+    }
+}
+
+private fun pluralizeIrrigation(count: Int): String {
+    val mod10 = count % 10
+    val mod100 = count % 100
+    val word = when {
+        mod100 in 11..14 -> "поливов"
+        mod10 == 1 -> "полив"
+        mod10 in 2..4 -> "полива"
+        else -> "поливов"
+    }
+    return "$count $word"
+}

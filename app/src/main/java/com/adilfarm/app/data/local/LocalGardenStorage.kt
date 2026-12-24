@@ -1,0 +1,293 @@
+package com.adilfarm.app.data.local
+
+import android.content.Context
+import com.adilfarm.app.domain.model.Field
+import com.adilfarm.app.domain.model.HarvestSaleRecord
+import com.adilfarm.app.domain.model.IrrigationRecord
+import com.adilfarm.app.domain.model.OtherExpenseRecord
+import com.adilfarm.app.domain.model.PlannerTask
+import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
+import com.adilfarm.app.domain.model.WorkRecord
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class LocalGardenSnapshot(
+    val fields: List<Field> = emptyList(),
+    val irrigation: List<IrrigationRecord> = emptyList(),
+    val works: List<WorkRecord> = emptyList(),
+    val treatments: List<TreatmentFertilizerRecord> = emptyList(),
+    val otherExpenses: List<OtherExpenseRecord> = emptyList(),
+    val harvestSales: List<HarvestSaleRecord> = emptyList(),
+    val tasks: List<PlannerTask> = emptyList()
+)
+
+/**
+ * Локальное сохранение данных в JSON-файл внутри памяти приложения,
+ * чтобы записи не пропадали после перезапуска (до подключения Cloud Firestore).
+ */
+class LocalGardenStorage(context: Context) {
+    private val file = File(context.filesDir, "moysad_local_data_v1.json")
+
+    fun load(): LocalGardenSnapshot {
+        if (!file.exists()) return LocalGardenSnapshot()
+        return runCatching {
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+
+            val fields = buildList {
+                val arr = root.optJSONArray("fields") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        Field(
+                            id = o.getString("id"),
+                            name = o.getString("name"),
+                            areaHectares = if (o.isNull("areaHectares")) null else o.optDouble("areaHectares"),
+                            treeCount = if (o.isNull("treeCount")) null else o.optInt("treeCount"),
+                            createdAt = o.optLong("createdAt"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", Field.CURRENT_SCHEMA_VERSION)
+                        )
+                    )
+                }
+            }
+
+            val irrigation = buildList {
+                val arr = root.optJSONArray("irrigation") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        IrrigationRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            durationHours = o.optInt("durationHours"),
+                            durationMinutes = o.optInt("durationMinutes"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1)
+                        )
+                    )
+                }
+            }
+
+            val works = buildList {
+                val arr = root.optJSONArray("works") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        WorkRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            workType = o.optString("workType"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            totalCost = o.optDouble("totalCost", 0.0),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1)
+                        )
+                    )
+                }
+            }
+
+            val treatments = buildList {
+                val arr = root.optJSONArray("treatments") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        TreatmentFertilizerRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            type = o.optString("type"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            productName = o.optString("productName"),
+                            quantity = o.optDouble("quantity", 0.0),
+                            unit = o.optString("unit"),
+                            cost = o.optDouble("cost", 0.0),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1)
+                        )
+                    )
+                }
+            }
+
+            val otherExpenses = buildList {
+                val arr = root.optJSONArray("otherExpenses") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        OtherExpenseRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            title = o.optString("title"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            cost = o.optDouble("cost", 0.0),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1)
+                        )
+                    )
+                }
+            }
+
+            val harvestSales = buildList {
+                val arr = root.optJSONArray("harvestSales") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        HarvestSaleRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            productName = o.optString("productName"),
+                            saleDateEpochDay = o.optLong("saleDateEpochDay"),
+                            quantityKg = o.optDouble("quantityKg", 0.0),
+                            pricePerKg = o.optDouble("pricePerKg", 0.0),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1)
+                        )
+                    )
+                }
+            }
+
+            val tasks = buildList {
+                val arr = root.optJSONArray("tasks") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        PlannerTask(
+                            id = o.getString("id"),
+                            title = o.optString("title"),
+                            dueDateEpochDay = o.optLong("dueDateEpochDay"),
+                            reminderMinutesBefore = if (o.isNull("reminderMinutesBefore")) null else o.optLong("reminderMinutesBefore"),
+                            note = o.optString("note"),
+                            isCompleted = o.optBoolean("isCompleted", false),
+                            recurrenceRule = if (o.isNull("recurrenceRule")) null else o.optString("recurrenceRule"),
+                            fieldId = if (o.isNull("fieldId")) null else o.optString("fieldId"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1)
+                        )
+                    )
+                }
+            }
+
+            LocalGardenSnapshot(fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks)
+        }.getOrDefault(LocalGardenSnapshot())
+    }
+
+    fun save(snapshot: LocalGardenSnapshot) {
+        val root = JSONObject()
+        root.put("schemaVersion", 1)
+
+        root.put("fields", JSONArray().apply {
+            snapshot.fields.forEach { f ->
+                put(JSONObject().apply {
+                    put("id", f.id)
+                    put("name", f.name)
+                    put("areaHectares", f.areaHectares ?: JSONObject.NULL)
+                    put("treeCount", f.treeCount ?: JSONObject.NULL)
+                    put("createdAt", f.createdAt)
+                    put("updatedAt", f.updatedAt)
+                    put("schemaVersion", f.schemaVersion)
+                })
+            }
+        })
+
+        root.put("irrigation", JSONArray().apply {
+            snapshot.irrigation.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("dateEpochDay", r.dateEpochDay)
+                    put("durationHours", r.durationHours)
+                    put("durationMinutes", r.durationMinutes)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                })
+            }
+        })
+
+        root.put("works", JSONArray().apply {
+            snapshot.works.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("workType", r.workType)
+                    put("dateEpochDay", r.dateEpochDay)
+                    put("totalCost", r.totalCost)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                })
+            }
+        })
+
+        root.put("treatments", JSONArray().apply {
+            snapshot.treatments.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("type", r.type)
+                    put("dateEpochDay", r.dateEpochDay)
+                    put("productName", r.productName)
+                    put("quantity", r.quantity)
+                    put("unit", r.unit)
+                    put("cost", r.cost)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                })
+            }
+        })
+
+        root.put("otherExpenses", JSONArray().apply {
+            snapshot.otherExpenses.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("title", r.title)
+                    put("dateEpochDay", r.dateEpochDay)
+                    put("cost", r.cost)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                })
+            }
+        })
+
+        root.put("harvestSales", JSONArray().apply {
+            snapshot.harvestSales.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("productName", r.productName)
+                    put("saleDateEpochDay", r.saleDateEpochDay)
+                    put("quantityKg", r.quantityKg)
+                    put("pricePerKg", r.pricePerKg)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                })
+            }
+        })
+
+        root.put("tasks", JSONArray().apply {
+            snapshot.tasks.forEach { t ->
+                put(JSONObject().apply {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("dueDateEpochDay", t.dueDateEpochDay)
+                    put("reminderMinutesBefore", t.reminderMinutesBefore ?: JSONObject.NULL)
+                    put("note", t.note)
+                    put("isCompleted", t.isCompleted)
+                    put("recurrenceRule", t.recurrenceRule ?: JSONObject.NULL)
+                    put("fieldId", t.fieldId ?: JSONObject.NULL)
+                    put("updatedAt", t.updatedAt)
+                    put("schemaVersion", t.schemaVersion)
+                })
+            }
+        })
+
+        file.writeText(root.toString(), Charsets.UTF_8)
+    }
+}

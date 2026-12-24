@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.moysad.app"
+    namespace = "com.adilfarm.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.moysad.app"
+        applicationId = "com.adilfarm.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
