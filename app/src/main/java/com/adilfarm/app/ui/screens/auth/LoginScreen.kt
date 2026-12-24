@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -259,24 +260,45 @@ fun LoginScreen(
                                     onClick = onContinueAsGuest,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp),
+                                        .height(50.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = PrimaryGreen,
                                         contentColor = SurfaceWhite
                                     )
                                 ) {
-                                    val label = if (trialDaysLeft >= 7) {
-                                        "Попробовать без входа (7 дней)"
-                                    } else {
-                                        "Продолжить без входа ($trialDaysLeft дн.)"
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = if (trialDaysLeft >= 7) {
+                                                "Попробовать без входа"
+                                            } else {
+                                                "Продолжить без входа"
+                                            },
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = SurfaceWhite,
+                                            maxLines = 1
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(SurfaceWhite)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "$trialDaysLeft дн.",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = DangerRed,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = SurfaceWhite
-                                    )
                                 }
                             }
                         }

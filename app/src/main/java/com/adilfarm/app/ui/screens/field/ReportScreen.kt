@@ -21,7 +21,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.adilfarm.app.domain.model.MeasurementUnit
+import com.adilfarm.app.domain.model.TreatmentFertilizerType
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -85,6 +89,7 @@ fun ReportScreen(
     var selectedTab by remember { mutableStateOf(0) } // 0 = Финансы, 1 = Полив
     var exportMenuExpanded by remember { mutableStateOf(false) }
     var savedReport by remember { mutableStateOf<ReportExporter.SavedReport?>(null) }
+    var detailCategory by remember { mutableStateOf<ReportDetailCategory?>(null) }
     val context = LocalContext.current
 
     val summary = remember(uiState, selectedYear, selectedFieldId) {
@@ -306,34 +311,46 @@ fun ReportScreen(
             if (selectedTab == 0) {
             // 1. Отдельная подчёркнутая карточка итоговых доходов
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { detailCategory = ReportDetailCategory.HARVEST },
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = LightGreen),
                 border = BorderStroke(1.5.dp, DarkGreen.copy(alpha = 0.35f))
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Итого доходы",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkGreen
-                    )
-                    Text(
-                        text = "Продажа урожая",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SecondaryText
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = formatMoney(summary.harvestIncome),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkGreen
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Итого доходы",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkGreen
+                        )
+                        Text(
+                            text = "Продажа урожая",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SecondaryText
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = formatMoney(summary.harvestIncome),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkGreen
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Показать записи",
+                        tint = DarkGreen
                     )
                 }
             }
@@ -353,9 +370,21 @@ fun ReportScreen(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ReportSubItem("Работы", formatMoney(summary.workExpenses))
-                    ReportSubItem("Защита и удобрения", formatMoney(summary.treatmentFertilizerExpenses))
-                    ReportSubItem("Прочие расходы", formatMoney(summary.otherExpenses))
+                    ReportSubItem(
+                        label = "Работы",
+                        value = formatMoney(summary.workExpenses),
+                        onClick = { detailCategory = ReportDetailCategory.WORKS }
+                    )
+                    ReportSubItem(
+                        label = "Защита и удобрения",
+                        value = formatMoney(summary.treatmentFertilizerExpenses),
+                        onClick = { detailCategory = ReportDetailCategory.TREATMENTS }
+                    )
+                    ReportSubItem(
+                        label = "Прочие расходы",
+                        value = formatMoney(summary.otherExpenses),
+                        onClick = { detailCategory = ReportDetailCategory.OTHER_EXPENSES }
+                    )
 
                     HorizontalDivider(color = DangerRed.copy(alpha = 0.25f), thickness = 1.dp)
 
@@ -418,7 +447,7 @@ fun ReportScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Полив и планировщик не включаются в расходы. Экспорт в Excel (.xlsx) и PDF (.pdf) добавим на Этапе 6.",
+                text = "Нажмите на любой пункт выше, чтобы открыть список записей. Полив и планировщик не включаются в расходы.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SecondaryText
             )
@@ -610,27 +639,216 @@ fun ReportScreen(
             }
         )
     }
+
+    val openCategory = detailCategory
+    if (openCategory != null) {
+        val startEpoch = LocalDate.of(selectedYear, 1, 1).toEpochDay()
+        val endEpoch = if (selectedYear == today.year) today.toEpochDay() else LocalDate.of(selectedYear, 12, 31).toEpochDay()
+        val showPlotName = selectedFieldId == null
+        val fieldNameById = uiState.fields.associate { it.id to it.name }
+        val shortDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru", "RU"))
+
+        val dialogTitle = when (openCategory) {
+            ReportDetailCategory.HARVEST -> "Продажа урожая ($selectedYear)"
+            ReportDetailCategory.WORKS -> "Работы ($selectedYear)"
+            ReportDetailCategory.TREATMENTS -> "Защита и удобрения ($selectedYear)"
+            ReportDetailCategory.OTHER_EXPENSES -> "Прочие расходы ($selectedYear)"
+        }
+
+        val items: List<ReportDetailRow> = when (openCategory) {
+            ReportDetailCategory.HARVEST -> uiState.harvestRecords
+                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.saleDateEpochDay in startEpoch..endEpoch }
+                .sortedByDescending { it.saleDateEpochDay }
+                .map { rec ->
+                    val dateStr = LocalDate.ofEpochDay(rec.saleDateEpochDay).format(shortDateFmt)
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
+                    val total = rec.quantityKg * rec.pricePerKg
+                    ReportDetailRow(
+                        title = rec.productName.ifBlank { "Урожай" },
+                        subtitle = "$plotPrefix$dateStr • ${rec.quantityKg} кг × ${formatMoney(rec.pricePerKg)}",
+                        amount = formatMoney(total),
+                        isIncome = true,
+                        note = rec.note
+                    )
+                }
+
+            ReportDetailCategory.WORKS -> uiState.workRecords
+                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
+                .sortedByDescending { it.dateEpochDay }
+                .map { rec ->
+                    val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
+                    ReportDetailRow(
+                        title = rec.workType.ifBlank { "Работа" },
+                        subtitle = "$plotPrefix$dateStr",
+                        amount = formatMoney(rec.totalCost),
+                        isIncome = false,
+                        note = rec.note
+                    )
+                }
+
+            ReportDetailCategory.TREATMENTS -> uiState.treatmentRecords
+                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
+                .sortedByDescending { it.dateEpochDay }
+                .map { rec ->
+                    val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
+                    val typeLabel = runCatching { TreatmentFertilizerType.valueOf(rec.type).title }.getOrDefault("Защита")
+                    val unitLabel = runCatching { MeasurementUnit.valueOf(rec.unit).shortLabel }.getOrDefault("л")
+                    val namePart = rec.productName.ifBlank { typeLabel }
+                    ReportDetailRow(
+                        title = "$typeLabel: $namePart",
+                        subtitle = "$plotPrefix$dateStr • ${rec.quantity} $unitLabel",
+                        amount = formatMoney(rec.cost),
+                        isIncome = false,
+                        note = rec.note
+                    )
+                }
+
+            ReportDetailCategory.OTHER_EXPENSES -> uiState.otherExpenseRecords
+                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
+                .sortedByDescending { it.dateEpochDay }
+                .map { rec ->
+                    val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
+                    ReportDetailRow(
+                        title = rec.title.ifBlank { "Расход" },
+                        subtitle = "$plotPrefix$dateStr",
+                        amount = formatMoney(rec.cost),
+                        isIncome = false,
+                        note = rec.note
+                    )
+                }
+        }
+
+        AlertDialog(
+            onDismissRequest = { detailCategory = null },
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = dialogTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryText
+                )
+            },
+            text = {
+                if (items.isEmpty()) {
+                    Text(
+                        text = "За выбранный период записей пока нет.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items.forEachIndexed { idx, row ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = row.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PrimaryText,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Text(
+                                        text = row.amount,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (row.isIncome) DarkGreen else DangerRed
+                                    )
+                                }
+                                Text(
+                                    text = row.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SecondaryText
+                                )
+                                if (row.note.isNotBlank()) {
+                                    Text(
+                                        text = row.note,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SecondaryText
+                                    )
+                                }
+                            }
+                            if (idx < items.lastIndex) {
+                                HorizontalDivider(color = CardBorder, thickness = 1.dp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { detailCategory = null }) {
+                    Text("Закрыть", color = DarkGreen, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 }
+
+private enum class ReportDetailCategory {
+    HARVEST,
+    WORKS,
+    TREATMENTS,
+    OTHER_EXPENSES
+}
+
+private data class ReportDetailRow(
+    val title: String,
+    val subtitle: String,
+    val amount: String,
+    val isIncome: Boolean,
+    val note: String
+)
 
 @Composable
 private fun ReportSubItem(
     label: String,
-    value: String
+    value: String,
+    onClick: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = SecondaryText
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = DangerRed
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = SecondaryText
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = DangerRed
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = "Показать записи",
+            tint = SecondaryText
         )
     }
 }

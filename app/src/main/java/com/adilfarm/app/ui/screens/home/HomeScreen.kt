@@ -393,12 +393,20 @@ fun HomeScreen(
                 title = { Text("Пробный режим") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Осталось дней: ${uiState.trialDaysLeft}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PrimaryText
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Осталось дней: ",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryText
+                            )
+                            Text(
+                                text = "${uiState.trialDaysLeft}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = DangerRed
+                            )
+                        }
                         Text(
                             text = "Сейчас ваши данные сохраняются на телефоне. Войдите через Google, чтобы сохранить всё в облако без потерь.",
                             style = MaterialTheme.typography.bodySmall,
