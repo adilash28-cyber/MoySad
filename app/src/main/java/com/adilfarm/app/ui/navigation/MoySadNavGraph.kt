@@ -26,6 +26,7 @@ private object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
     const val GLOBAL_REPORT = "report/all"
+    const val GLOBAL_PLANNER = "planner/all"
     const val FIELD = "field/{fieldId}"
     const val SECTION = "field/{fieldId}/section/{sectionKey}"
 
@@ -86,6 +87,9 @@ fun MoySadNavGraph(
                 },
                 onOpenGlobalReport = {
                     navController.navigate(Routes.GLOBAL_REPORT)
+                },
+                onOpenGlobalPlanner = {
+                    navController.navigate(Routes.GLOBAL_PLANNER)
                 },
                 onOpenLogin = {
                     navController.navigate(Routes.LOGIN)
@@ -215,6 +219,20 @@ fun MoySadNavGraph(
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
+
+        composable(Routes.GLOBAL_PLANNER) {
+            PlannerScreen(
+                fieldId = "",
+                fieldName = "Все участки",
+                tasks = uiState.plannerTasks,
+                fields = uiState.fields,
+                isGlobal = true,
+                onSave = { task -> viewModel.saveTask(task) },
+                onToggleComplete = { id -> viewModel.toggleTaskCompleted(id) },
+                onDelete = { id -> viewModel.deleteTask(id) },
+                onBack = { navController.popBackStack() }
+            )
         }
 
         composable(Routes.GLOBAL_REPORT) {

@@ -92,6 +92,7 @@ fun HomeScreen(
     onDeleteField: (String) -> Unit,
     onOpenField: (String) -> Unit,
     onOpenGlobalReport: () -> Unit,
+    onOpenGlobalPlanner: () -> Unit,
     onOpenLogin: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
@@ -212,43 +213,82 @@ fun HomeScreen(
             ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Кнопка «Отчёт» слева и компактная кнопка «Аккаунт» справа
+            // Кнопки «Отчёт» и «Планировщик» слева, компактная кнопка «Аккаунт» справа
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(SurfaceWhite)
-                        .border(
-                            width = 1.dp,
-                            color = CardBorder,
-                            shape = RoundedCornerShape(50)
-                        )
-                        .clickable {
-                            activeFieldId = null
-                            onOpenGlobalReport()
-                        }
-                        .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_section_report),
-                        contentDescription = "Общий отчёт",
-                        contentScale = ContentScale.Crop,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Отчёт",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DarkGreen
-                    )
+                            .clip(RoundedCornerShape(50))
+                            .background(SurfaceWhite)
+                            .border(
+                                width = 1.dp,
+                                color = CardBorder,
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable {
+                                activeFieldId = null
+                                onOpenGlobalReport()
+                            }
+                            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_section_report),
+                            contentDescription = "Общий отчёт",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Отчёт",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DarkGreen,
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(SurfaceWhite)
+                            .border(
+                                width = 1.dp,
+                                color = CardBorder,
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable {
+                                activeFieldId = null
+                                onOpenGlobalPlanner()
+                            }
+                            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_section_planner),
+                            contentDescription = "Общий планировщик",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Планировщик",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DarkGreen,
+                            maxLines = 1
+                        )
+                    }
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

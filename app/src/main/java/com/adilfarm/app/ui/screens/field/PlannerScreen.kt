@@ -61,6 +61,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import com.adilfarm.app.domain.model.Field
 import com.adilfarm.app.domain.model.PlannerTask
 import com.adilfarm.app.ui.components.farmTextFieldColors
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
@@ -81,6 +87,8 @@ fun PlannerScreen(
     fieldId: String,
     fieldName: String,
     tasks: List<PlannerTask>,
+    fields: List<Field> = emptyList(),
+    isGlobal: Boolean = false,
     onSave: (PlannerTask) -> Unit,
     onToggleComplete: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -98,6 +106,7 @@ fun PlannerScreen(
     val sortedTasks = remember(tasks) {
         tasks.sortedWith(compareBy<PlannerTask> { it.isCompleted }.thenBy { it.dueDateEpochDay })
     }
+    val plotNameById = remember(fields) { fields.associate { it.id to it.name } }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Image(
@@ -212,8 +221,12 @@ fun PlannerScreen(
                                         color = if (task.isCompleted) SecondaryText else PrimaryText,
                                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null
                                     )
+                                    val plotPrefix = if (isGlobal) {
+                                        val pName = task.fieldId?.let { plotNameById[it] }
+                                        if (!pName.isNullOrBlank()) "$pName • " else ""
+                                    } else ""
                                     Text(
-                                        text = formatEpochDay(task.dueDateEpochDay) +
+                                        text = plotPrefix + formatEpochDay(task.dueDateEpochDay) +
                                             if (task.isCompleted) " • Выполнено" else " • Не выполнено",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = SecondaryText
@@ -245,6 +258,8 @@ fun PlannerScreen(
     if (showForm) {
         PlannerFormDialog(
             fieldId = fieldId,
+            fields = fields,
+            isGlobal = isGlobal,
             initial = editingTask,
             onDismiss = { showForm = false },
             onSave = { task ->
@@ -275,6 +290,8 @@ fun PlannerScreen(
 @Composable
 private fun PlannerFormDialog(
     fieldId: String,
+    fields: List<Field>,
+    isGlobal: Boolean,
     initial: PlannerTask?,
     onDismiss: () -> Unit,
     onSave: (PlannerTask) -> Unit
@@ -284,6 +301,10 @@ private fun PlannerFormDialog(
         mutableStateOf(initial?.dueDateEpochDay ?: LocalDate.now().toEpochDay())
     }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    var selectedFieldId by remember {
+        mutableStateOf(initial?.fieldId ?: if (isGlobal) fields.firstOrNull()?.id ?: "" else fieldId)
+    }
+    var plotMenuExpanded by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -301,6 +322,46 @@ private fun PlannerFormDialog(
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
                 )
+                if (isGlobal && fields.isNotEmpty()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        val selectedName = fields.firstOrNull { it.id == selectedFieldId }?.name ?: "Выберите участок"
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                                .clickable { plotMenuExpanded = true }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Участок: $selectedName",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = PrimaryText
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Выбрать участок",
+                                tint = DarkGreen
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = plotMenuExpanded,
+                            onDismissRequest = { plotMenuExpanded = false }
+                        ) {
+                            fields.forEach { field ->
+                                DropdownMenuItem(
+                                    text = { Text(field.name) },
+                                    onClick = {
+                                        selectedFieldId = field.id
+                                        plotMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 DatePickerField(
                     label = "Дата выполнения",
                     epochDay = dateEpochDay,
@@ -315,7 +376,7 @@ private fun PlannerFormDialog(
                     colors = farmTextFieldColors()
                 )
                 Text(
-                    text = "Напоминания и повторение задач настроим после вашего уточнения.",
+                    text = "Напоминание придёт за 1 день до срока в 09:00.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = SecondaryText
                 )
@@ -345,7 +406,7 @@ private fun PlannerFormDialog(
                             isCompleted = initial?.isCompleted ?: false,
                             reminderMinutesBefore = 24L * 60L,
                             recurrenceRule = null,
-                            fieldId = initial?.fieldId ?: fieldId
+                            fieldId = if (isGlobal) selectedFieldId.ifBlank { null } else (initial?.fieldId ?: fieldId)
                         )
                     )
                 },
