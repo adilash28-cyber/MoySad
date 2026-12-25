@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.adilfarm.app.domain.model.SectionLimits
 import com.adilfarm.app.domain.model.WorkRecord
 import com.adilfarm.app.ui.components.farmTextFieldColors
@@ -224,27 +226,32 @@ fun WorkScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = record.workType,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = PrimaryText
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DarkGreen
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
                                             text = formatEpochDay(record.dateEpochDay),
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontSize = 13.sp,
                                             color = SecondaryText
                                         )
                                         Text(
                                             text = "• ${formatMoney(record.totalCost)}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
                                             color = DangerRed
                                         )
                                     }
                                     if (record.note.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = record.note,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontSize = 13.sp,
                                             color = SecondaryText
                                         )
                                     }
@@ -334,6 +341,7 @@ private fun WorkFormDialog(
                     },
                     label = { Text("Общая стоимость всей работы *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    visualTransformation = ThousandsSeparatorVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),

@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.adilfarm.app.domain.model.HarvestSaleRecord
 import com.adilfarm.app.ui.components.farmTextFieldColors
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
@@ -212,25 +214,28 @@ fun HarvestScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = record.productName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = PrimaryText
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DarkGreen
                                     )
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = "${formatEpochDay(record.saleDateEpochDay)} • ${formatNumber(record.quantityKg)} кг × ${formatMoney(record.pricePerKg)}",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontSize = 13.sp,
                                         color = SecondaryText
                                     )
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "Итого: ${formatMoney(record.totalAmount)}",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
                                         color = DarkGreen
                                     )
                                     if (record.note.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = record.note,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontSize = 13.sp,
                                             color = SecondaryText
                                         )
                                     }
@@ -326,6 +331,7 @@ private fun HarvestFormDialog(
                         },
                         label = { Text("Кол-во, кг *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        visualTransformation = ThousandsSeparatorVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
@@ -338,6 +344,7 @@ private fun HarvestFormDialog(
                         },
                         label = { Text("Цена за 1 кг *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        visualTransformation = ThousandsSeparatorVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
