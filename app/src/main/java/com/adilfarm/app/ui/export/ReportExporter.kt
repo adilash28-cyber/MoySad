@@ -14,6 +14,8 @@ import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import com.adilfarm.app.domain.model.MeasurementUnit
 import com.adilfarm.app.domain.model.TreatmentFertilizerType
+import com.adilfarm.app.ui.i18n.AppLanguage
+import com.adilfarm.app.ui.i18n.LanguageManager
 import com.adilfarm.app.ui.viewmodel.GardenUiState
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -32,6 +34,231 @@ import java.util.zip.ZipOutputStream
  */
 object ReportExporter {
 
+    private data class ReportTexts(
+        val months: List<String>,
+        val allPlots: String,
+        val plotFallback: String,
+        val shareChooser: String,
+        val downloadsLabel: String,
+        val appDownloadsLabel: String,
+        val appCacheLabel: String,
+        val errCreateDownload: String,
+        val errWriteDownload: String,
+        val annualReport: String,
+        val month: String,
+        val irrHourMin: String,
+        val irrMin: String,
+        val works: String,
+        val treatment: String,
+        val otherExpenses: String,
+        val revenueHarvest: String,
+        val totalForYear: String,
+        val finalResult: String,
+        val valueCol: String,
+        val totalExpensesFormulaLabel: String,
+        val netResultLabel: String,
+        val sheetSummary: String,
+        val sheetIrrigation: String,
+        val sheetWorks: String,
+        val sheetTreatment: String,
+        val sheetOther: String,
+        val sheetHarvest: String,
+        val date: String,
+        val plot: String,
+        val durationHourMin: String,
+        val totalMinutes: String,
+        val total: String,
+        val workType: String,
+        val cost: String,
+        val notes: String,
+        val type: String,
+        val name: String,
+        val qty: String,
+        val unit: String,
+        val typeFertilizer: String,
+        val typeProtection: String,
+        val unitKg: String,
+        val unitL: String,
+        val totalProtection: String,
+        val totalFertilizer: String,
+        val totalAll: String,
+        val harvestSalesTitle: String,
+        val product: String,
+        val qtyKg: String,
+        val pricePerKg: String,
+        val amount: String,
+        val totalRevenue: String,
+        val pageLabel: String,
+        val pdfSec1Finance: String,
+        val indicatorCol: String,
+        val totalExpensesLabel: String,
+        val pdfSec2Irr: String,
+        val totalIrrYear: String,
+        val durationShort: String,
+        val pdfSec3Works: String,
+        val workShort: String,
+        val pdfSec4Treat: String,
+        val pdfSec5Other: String,
+        val pdfSec6Harvest: String,
+        val kgShort: String,
+        val priceKgShort: String,
+        val safeAllPlots: String,
+        val safePlotFallback: String
+    )
+
+    private val ruTexts = ReportTexts(
+        months = listOf(
+            "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+            "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+        ),
+        allPlots = "Все участки",
+        plotFallback = "Участок",
+        shareChooser = "Поделиться отчётом",
+        downloadsLabel = "Загрузки",
+        appDownloadsLabel = "Память приложения (Downloads)",
+        appCacheLabel = "Кэш приложения",
+        errCreateDownload = "Не удалось создать файл в папке Загрузки.",
+        errWriteDownload = "Не удалось записать файл в Загрузки.",
+        annualReport = "Годовой отчёт",
+        month = "Месяц",
+        irrHourMin = "Полив (ч:мин)",
+        irrMin = "Полив (мин)",
+        works = "Работы",
+        treatment = "Защита и удобрения",
+        otherExpenses = "Прочие расходы",
+        revenueHarvest = "Выручка (Урожай)",
+        totalForYear = "Итого за год",
+        finalResult = "Итоговый результат",
+        valueCol = "Значение",
+        totalExpensesFormulaLabel = "Всего расходов (Работы + Защита и удобр. + Прочие)",
+        netResultLabel = "Результат (Выручка − Расходы)",
+        sheetSummary = "Сводка",
+        sheetIrrigation = "Полив",
+        sheetWorks = "Работы",
+        sheetTreatment = "Защита и удобрения",
+        sheetOther = "Прочие расходы",
+        sheetHarvest = "Урожай",
+        date = "Дата",
+        plot = "Участок",
+        durationHourMin = "Длительность (ч:мин)",
+        totalMinutes = "Минут всего",
+        total = "Итого",
+        workType = "Вид работы",
+        cost = "Стоимость",
+        notes = "Заметки",
+        type = "Тип",
+        name = "Название",
+        qty = "Кол-во",
+        unit = "Ед.",
+        typeFertilizer = "Удобрение",
+        typeProtection = "Защита",
+        unitKg = "кг",
+        unitL = "л",
+        totalProtection = "Итого: Защита",
+        totalFertilizer = "Итого: Удобрение",
+        totalAll = "Итого всего",
+        harvestSalesTitle = "Урожай (продажи)",
+        product = "Продукт",
+        qtyKg = "Кол-во (кг)",
+        pricePerKg = "Цена за 1 кг",
+        amount = "Сумма",
+        totalRevenue = "Итого выручка",
+        pageLabel = "Стр.",
+        pdfSec1Finance = "1. Финансы",
+        indicatorCol = "Показатель",
+        totalExpensesLabel = "Всего расходов",
+        pdfSec2Irr = "2. Полив",
+        totalIrrYear = "Всего времени полива за год",
+        durationShort = "Длительность",
+        pdfSec3Works = "3. Работы",
+        workShort = "Работа",
+        pdfSec4Treat = "4. Защита и удобрения",
+        pdfSec5Other = "5. Прочие расходы",
+        pdfSec6Harvest = "6. Урожай (продажи)",
+        kgShort = "Кг",
+        priceKgShort = "Цена/кг",
+        safeAllPlots = "Vse_uchastki",
+        safePlotFallback = "Uchastok"
+    )
+
+    private val hyTexts = ReportTexts(
+        months = listOf(
+            "Հունվար", "Փետրվար", "Մարտ", "Ապրիլ", "Մայիս", "Հունիս",
+            "Հուլիս", "Օգոստոս", "Սեպտեմբեր", "Հոկտեմբեր", "Նոյեմբեր", "Դեկտեմբեր"
+        ),
+        allPlots = "Բոլոր հողամասերը",
+        plotFallback = "Հողամաս",
+        shareChooser = "Կիսվել հաշվետվությամբ",
+        downloadsLabel = "Ներբեռնումներ (Downloads)",
+        appDownloadsLabel = "Հավելվածի հիշողություն (Downloads)",
+        appCacheLabel = "Հավելվածի քեշ",
+        errCreateDownload = "Չստացվեց ստեղծել ֆայլը Downloads պանակում։",
+        errWriteDownload = "Չստացվեց գրել ֆայլը Downloads պանակում։",
+        annualReport = "Տարեկան հաշվետվություն",
+        month = "Ամիս",
+        irrHourMin = "Ոռոգում (ժ:ր)",
+        irrMin = "Ոռոգում (ր)",
+        works = "Աշխատանքներ",
+        treatment = "Բուժում և պարարտացում",
+        otherExpenses = "Այլ ծախսեր",
+        revenueHarvest = "Եկամուտ (Արտադրանք)",
+        totalForYear = "Ամբողջ տարվա ընդհանուր",
+        finalResult = "Վերջնական արդյունք",
+        valueCol = "Գումար / Քանակ",
+        totalExpensesFormulaLabel = "Ընդհանուր ծախս (Աշխատանքներ + Բուժում և պար. + Այլ)",
+        netResultLabel = "Զուտ եկամուտ (Եկամուտ − Ծախս)",
+        sheetSummary = "Ամփոփում",
+        sheetIrrigation = "Ոռոգում",
+        sheetWorks = "Աշխատանքներ",
+        sheetTreatment = "Բուժում և պարարտացում",
+        sheetOther = "Այլ ծախսեր",
+        sheetHarvest = "Արտադրանք",
+        date = "Ամսաթիվ",
+        plot = "Հողամաս",
+        durationHourMin = "Տևողություն (ժ:ր)",
+        totalMinutes = "Ընդհանուր րոպե",
+        total = "Ընդհանուր",
+        workType = "Աշխատանքի տեսակ",
+        cost = "Գին / Ծախս",
+        notes = "Նշումներ",
+        type = "Տեսակ",
+        name = "Անվանում",
+        qty = "Քանակ",
+        unit = "Միավոր",
+        typeFertilizer = "Պարարտացում",
+        typeProtection = "Բուժում",
+        unitKg = "կգ",
+        unitL = "լ",
+        totalProtection = "Ընդհանուր՝ Բուժում",
+        totalFertilizer = "Ընդհանուր՝ Պարարտացում",
+        totalAll = "Ընդհանուր",
+        harvestSalesTitle = "Արտադրանքի վաճառք",
+        product = "Արտադրանք",
+        qtyKg = "Քանակ (կգ)",
+        pricePerKg = "1 կգ գինը",
+        amount = "Գումար",
+        totalRevenue = "Ընդհանուր եկամուտ",
+        pageLabel = "Էջ",
+        pdfSec1Finance = "1. Ֆինանսներ",
+        indicatorCol = "Ցուցանիշ",
+        totalExpensesLabel = "Ընդհանուր ծախս",
+        pdfSec2Irr = "2. Ոռոգում",
+        totalIrrYear = "Տարվա ընդհանուր ոռոգման ժամանակը",
+        durationShort = "Տևողություն",
+        pdfSec3Works = "3. Աշխատանքներ",
+        workShort = "Աշխատանք",
+        pdfSec4Treat = "4. Բուժում և պարարտացում",
+        pdfSec5Other = "5. Այլ ծախսեր",
+        pdfSec6Harvest = "6. Արտադրանքի վաճառք",
+        kgShort = "Կգ",
+        priceKgShort = "Գին/կգ",
+        safeAllPlots = "Bolor_hoghamasery",
+        safePlotFallback = "Hoghamas"
+    )
+
+    private fun textsFor(context: Context): ReportTexts =
+        if (LanguageManager.getSavedLanguage(context) == AppLanguage.HY) hyTexts else ruTexts
+
     private val ruLocale = Locale("ru", "RU")
     private val dateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy", ruLocale)
     private val monthNames = listOf(
@@ -48,19 +275,21 @@ object ReportExporter {
         val treatments: List<com.adilfarm.app.domain.model.TreatmentFertilizerRecord>,
         val otherExpenses: List<com.adilfarm.app.domain.model.OtherExpenseRecord>,
         val harvest: List<com.adilfarm.app.domain.model.HarvestSaleRecord>,
-        val fieldNames: Map<String, String>
+        val fieldNames: Map<String, String>,
+        val t: ReportTexts
     )
 
-    private fun prepareData(uiState: GardenUiState, year: Int, fieldId: String?): ExportData {
+    private fun prepareData(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): ExportData {
+        val t = textsFor(context)
         val today = LocalDate.now()
         val start = LocalDate.of(year, 1, 1).toEpochDay()
         val end = if (year == today.year) today.toEpochDay() else LocalDate.of(year, 12, 31).toEpochDay()
         val fieldNames = uiState.fields.associate { it.id to it.name }
-        val scopeLabel = if (fieldId == null) "Все участки" else (fieldNames[fieldId] ?: "Участок")
-        val safeScope = if (fieldId == null) "Vse_uchastki" else scopeLabel
-            .replace(Regex("[^A-Za-zА-Яа-я0-9]+"), "_")
+        val scopeLabel = if (fieldId == null) t.allPlots else (fieldNames[fieldId] ?: t.plotFallback)
+        val safeScope = if (fieldId == null) t.safeAllPlots else scopeLabel
+            .replace(Regex("[^A-Za-zА-Яа-я\u0530-\u058F0-9]+"), "_")
             .trim('_')
-            .ifBlank { "Uchastok" }
+            .ifBlank { t.safePlotFallback }
 
         return ExportData(
             year = year,
@@ -81,7 +310,8 @@ object ReportExporter {
             harvest = uiState.harvestRecords
                 .filter { (fieldId == null || it.fieldId == fieldId) && it.saleDateEpochDay in start..end }
                 .sortedBy { it.saleDateEpochDay },
-            fieldNames = fieldNames
+            fieldNames = fieldNames,
+            t = t
         )
     }
 
@@ -110,10 +340,10 @@ object ReportExporter {
             putExtra(Intent.EXTRA_SUBJECT, report.fileName)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Поделиться отчётом"))
+        context.startActivity(Intent.createChooser(intent, textsFor(context).shareChooser))
     }
 
-    private fun saveToDownloads(context: Context, cacheFile: File, mimeType: String): String {
+    private fun saveToDownloads(context: Context, cacheFile: File, mimeType: String, t: ReportTexts): String {
         val fileName = cacheFile.name
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -124,32 +354,32 @@ object ReportExporter {
             }
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Не удалось создать файл в папке Загрузки.")
+                ?: throw IllegalStateException(t.errCreateDownload)
             resolver.openOutputStream(uri)?.use { out ->
                 cacheFile.inputStream().use { inp -> inp.copyTo(out) }
-            } ?: throw IllegalStateException("Не удалось записать файл в Загрузки.")
+            } ?: throw IllegalStateException(t.errWriteDownload)
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
-            return "Загрузки"
+            return t.downloadsLabel
         } else {
             val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             val targetDir = if (publicDir.exists() || publicDir.mkdirs()) publicDir else context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             if (targetDir != null) {
                 val dest = File(targetDir, fileName)
                 cacheFile.copyTo(dest, overwrite = true)
-                return if (targetDir == publicDir) "Загрузки" else "Память приложения (Downloads)"
+                return if (targetDir == publicDir) t.downloadsLabel else t.appDownloadsLabel
             }
-            return "Кэш приложения"
+            return t.appCacheLabel
         }
     }
 
     private fun formatEpochDay(epochDay: Long): String =
         LocalDate.ofEpochDay(epochDay).format(dateFmt)
 
-    private fun monthLabel(epochDay: Long): String {
+    private fun monthLabel(epochDay: Long, t: ReportTexts): String {
         val m = LocalDate.ofEpochDay(epochDay).monthValue
-        return monthNames.getOrElse(m - 1) { "" }
+        return t.months.getOrElse(m - 1) { "" }
     }
 
     private fun formatDuration(totalMinutes: Int): String {
@@ -188,11 +418,11 @@ object ReportExporter {
     fun exportExcel(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): Result<SavedReport> =
         runCatching {
             val mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            val data = prepareData(uiState, year, fieldId)
+            val data = prepareData(context, uiState, year, fieldId)
             val file = File(exportsDir(context), "${data.fileBaseName}.xlsx")
             val xlsxBytes = buildXlsxBytes(data)
             FileOutputStream(file).use { it.write(xlsxBytes) }
-            val location = saveToDownloads(context, file, mime)
+            val location = saveToDownloads(context, file, mime, data.t)
             SavedReport(fileName = file.name, locationLabel = location, shareFile = file, mimeType = mime)
         }
 
@@ -253,18 +483,18 @@ object ReportExporter {
     private fun buildSummarySheet(data: ExportData): XSheet {
         val rows = mutableListOf<List<XCell>>()
         rows.add(listOf(XCell.Str("ADIL FARM — Agro Manager", 1)))
-        rows.add(listOf(XCell.Str("Годовой отчёт • ${data.year} • ${data.scopeLabel}", 8)))
+        rows.add(listOf(XCell.Str("${data.t.annualReport} • ${data.year} • ${data.scopeLabel}", 8)))
         rows.add(emptyList())
 
         rows.add(
             listOf(
-                XCell.Str("Месяц", 2),
-                XCell.Str("Полив (ч:мин)", 2),
-                XCell.Str("Полив (мин)", 2),
-                XCell.Str("Работы", 2),
-                XCell.Str("Защита и удобрения", 2),
-                XCell.Str("Прочие расходы", 2),
-                XCell.Str("Выручка (Урожай)", 2)
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.irrHourMin, 2),
+                XCell.Str(data.t.irrMin, 2),
+                XCell.Str(data.t.works, 2),
+                XCell.Str(data.t.treatment, 2),
+                XCell.Str(data.t.otherExpenses, 2),
+                XCell.Str(data.t.revenueHarvest, 2)
             )
         )
 
@@ -311,7 +541,7 @@ object ReportExporter {
         val totalIrrMin = data.irrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
         rows.add(
             listOf(
-                XCell.Str("Итого за год", 4),
+                XCell.Str(data.t.totalForYear, 4),
                 XCell.Str(formatDuration(totalIrrMin), 4),
                 XCell.Formula("SUM(C$firstMonthRow:C$lastMonthRow)", 7),
                 XCell.Formula("SUM(D$firstMonthRow:D$lastMonthRow)", 7),
@@ -322,15 +552,15 @@ object ReportExporter {
         )
         val totalRow = rows.size // 17
         rows.add(emptyList())
-        rows.add(listOf(XCell.Str("Итоговый результат", 2), XCell.Str("Значение", 2)))
-        rows.add(listOf(XCell.Str("Всего расходов (Работы + Защита и удобр. + Прочие)", 0), XCell.Formula("D$totalRow+E$totalRow+F$totalRow", 5)))
+        rows.add(listOf(XCell.Str(data.t.finalResult, 2), XCell.Str(data.t.valueCol, 2)))
+        rows.add(listOf(XCell.Str(data.t.totalExpensesFormulaLabel, 0), XCell.Formula("D$totalRow+E$totalRow+F$totalRow", 5)))
         val expRow = rows.size // 20
-        rows.add(listOf(XCell.Str("Выручка (Урожай)", 3), XCell.Formula("G$totalRow", 6)))
+        rows.add(listOf(XCell.Str(data.t.revenueHarvest, 3), XCell.Formula("G$totalRow", 6)))
         val revRow = rows.size // 21
-        rows.add(listOf(XCell.Str("Результат (Выручка − Расходы)", 4), XCell.Formula("B$revRow-B$expRow", 7)))
+        rows.add(listOf(XCell.Str(data.t.netResultLabel, 4), XCell.Formula("B$revRow-B$expRow", 7)))
 
         return XSheet(
-            name = "Сводка",
+            name = data.t.sheetSummary,
             colWidths = listOf(42.0, 15.0, 13.0, 15.0, 20.0, 16.0, 18.0),
             rows = rows
         )
@@ -338,14 +568,14 @@ object ReportExporter {
 
     private fun buildIrrigationSheet(data: ExportData): XSheet {
         val rows = mutableListOf<List<XCell>>()
-        rows.add(listOf(XCell.Str("Полив • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(listOf(XCell.Str("${data.t.sheetIrrigation} • ${data.year} • ${data.scopeLabel}", 1)))
         rows.add(
             listOf(
-                XCell.Str("Дата", 2),
-                XCell.Str("Месяц", 2),
-                XCell.Str("Участок", 2),
-                XCell.Str("Длительность (ч:мин)", 2),
-                XCell.Str("Минут всего", 2)
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.plot, 2),
+                XCell.Str(data.t.durationHourMin, 2),
+                XCell.Str(data.t.totalMinutes, 2)
             )
         )
         val firstRow = rows.size + 1
@@ -357,7 +587,7 @@ object ReportExporter {
             rows.add(
                 listOf(
                     XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
-                    XCell.Str(monthLabel(r.dateEpochDay), txtS),
+                    XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
                     XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
                     XCell.Str(formatDuration(totalMin), txtS),
                     XCell.Num(totalMin.toDouble(), numS)
@@ -368,27 +598,27 @@ object ReportExporter {
         val totalMin = data.irrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
         rows.add(
             listOf(
-                XCell.Str("Итого", 4),
+                XCell.Str(data.t.total, 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
                 XCell.Str(formatDuration(totalMin), 4),
                 if (data.irrigation.isEmpty()) XCell.Num(0.0, 7) else XCell.Formula("SUM(E$firstRow:E$lastRow)", 7)
             )
         )
-        return XSheet("Полив", listOf(14.0, 14.0, 22.0, 20.0, 14.0), rows)
+        return XSheet(data.t.sheetIrrigation, listOf(14.0, 14.0, 22.0, 20.0, 14.0), rows)
     }
 
     private fun buildWorkSheet(data: ExportData): XSheet {
         val rows = mutableListOf<List<XCell>>()
-        rows.add(listOf(XCell.Str("Работы • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(listOf(XCell.Str("${data.t.sheetWorks} • ${data.year} • ${data.scopeLabel}", 1)))
         rows.add(
             listOf(
-                XCell.Str("Дата", 2),
-                XCell.Str("Месяц", 2),
-                XCell.Str("Участок", 2),
-                XCell.Str("Вид работы", 2),
-                XCell.Str("Стоимость", 2),
-                XCell.Str("Заметки", 2)
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.plot, 2),
+                XCell.Str(data.t.workType, 2),
+                XCell.Str(data.t.cost, 2),
+                XCell.Str(data.t.notes, 2)
             )
         )
         val firstRow = rows.size + 1
@@ -399,7 +629,7 @@ object ReportExporter {
             rows.add(
                 listOf(
                     XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
-                    XCell.Str(monthLabel(r.dateEpochDay), txtS),
+                    XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
                     XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
                     XCell.Str(r.workType, txtS),
                     XCell.Num(r.totalCost, numS),
@@ -410,7 +640,7 @@ object ReportExporter {
         val lastRow = rows.size
         rows.add(
             listOf(
-                XCell.Str("Итого", 4),
+                XCell.Str(data.t.total, 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
@@ -418,23 +648,23 @@ object ReportExporter {
                 XCell.Str("", 4)
             )
         )
-        return XSheet("Работы", listOf(14.0, 14.0, 22.0, 26.0, 14.0, 28.0), rows)
+        return XSheet(data.t.sheetWorks, listOf(14.0, 14.0, 22.0, 26.0, 14.0, 28.0), rows)
     }
 
     private fun buildTreatmentSheet(data: ExportData): XSheet {
         val rows = mutableListOf<List<XCell>>()
-        rows.add(listOf(XCell.Str("Защита и удобрения • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(listOf(XCell.Str("${data.t.sheetTreatment} • ${data.year} • ${data.scopeLabel}", 1)))
         rows.add(
             listOf(
-                XCell.Str("Дата", 2),
-                XCell.Str("Месяц", 2),
-                XCell.Str("Участок", 2),
-                XCell.Str("Тип", 2),
-                XCell.Str("Название", 2),
-                XCell.Str("Кол-во", 2),
-                XCell.Str("Ед.", 2),
-                XCell.Str("Стоимость", 2),
-                XCell.Str("Заметки", 2)
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.plot, 2),
+                XCell.Str(data.t.type, 2),
+                XCell.Str(data.t.name, 2),
+                XCell.Str(data.t.qty, 2),
+                XCell.Str(data.t.unit, 2),
+                XCell.Str(data.t.cost, 2),
+                XCell.Str(data.t.notes, 2)
             )
         )
         val firstRow = rows.size + 1
@@ -442,12 +672,12 @@ object ReportExporter {
             val alt = i % 2 == 1
             val txtS = if (alt) 3 else 0
             val numS = if (alt) 6 else 5
-            val typeLabel = if (r.type == TreatmentFertilizerType.FERTILIZER.name) "Удобрение" else "Защита"
-            val unitLabel = if (r.unit == MeasurementUnit.KILOGRAMS.name) "кг" else "л"
+            val typeLabel = if (r.type == TreatmentFertilizerType.FERTILIZER.name) data.t.typeFertilizer else data.t.typeProtection
+            val unitLabel = if (r.unit == MeasurementUnit.KILOGRAMS.name) data.t.unitKg else data.t.unitL
             rows.add(
                 listOf(
                     XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
-                    XCell.Str(monthLabel(r.dateEpochDay), txtS),
+                    XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
                     XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
                     XCell.Str(typeLabel, txtS),
                     XCell.Str(r.productName, txtS),
@@ -461,45 +691,45 @@ object ReportExporter {
         val lastRow = rows.size
         rows.add(
             listOf(
-                XCell.Str("Итого: Защита", 3), XCell.Str("", 3), XCell.Str("", 3),
+                XCell.Str(data.t.totalProtection, 3), XCell.Str("", 3), XCell.Str("", 3),
                 XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3),
                 if (data.treatments.isEmpty()) XCell.Num(0.0, 6)
-                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"Защита\",H$firstRow:H$lastRow)", 6),
+                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"${data.t.typeProtection}\",H$firstRow:H$lastRow)", 6),
                 XCell.Str("", 3)
             )
         )
         rows.add(
             listOf(
-                XCell.Str("Итого: Удобрение", 3), XCell.Str("", 3), XCell.Str("", 3),
+                XCell.Str(data.t.totalFertilizer, 3), XCell.Str("", 3), XCell.Str("", 3),
                 XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3),
                 if (data.treatments.isEmpty()) XCell.Num(0.0, 6)
-                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"Удобрение\",H$firstRow:H$lastRow)", 6),
+                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"${data.t.typeFertilizer}\",H$firstRow:H$lastRow)", 6),
                 XCell.Str("", 3)
             )
         )
         rows.add(
             listOf(
-                XCell.Str("Итого всего", 4), XCell.Str("", 4), XCell.Str("", 4),
+                XCell.Str(data.t.totalAll, 4), XCell.Str("", 4), XCell.Str("", 4),
                 XCell.Str("", 4), XCell.Str("", 4), XCell.Str("", 4), XCell.Str("", 4),
                 if (data.treatments.isEmpty()) XCell.Num(0.0, 7)
                 else XCell.Formula("SUM(H$firstRow:H$lastRow)", 7),
                 XCell.Str("", 4)
             )
         )
-        return XSheet("Защита и удобрения", listOf(14.0, 14.0, 20.0, 13.0, 24.0, 10.0, 7.0, 14.0, 26.0), rows)
+        return XSheet(data.t.sheetTreatment, listOf(14.0, 14.0, 20.0, 13.0, 24.0, 10.0, 7.0, 14.0, 26.0), rows)
     }
 
     private fun buildOtherExpensesSheet(data: ExportData): XSheet {
         val rows = mutableListOf<List<XCell>>()
-        rows.add(listOf(XCell.Str("Прочие расходы • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(listOf(XCell.Str("${data.t.sheetOther} • ${data.year} • ${data.scopeLabel}", 1)))
         rows.add(
             listOf(
-                XCell.Str("Дата", 2),
-                XCell.Str("Месяц", 2),
-                XCell.Str("Участок", 2),
-                XCell.Str("Название", 2),
-                XCell.Str("Стоимость", 2),
-                XCell.Str("Заметки", 2)
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.plot, 2),
+                XCell.Str(data.t.name, 2),
+                XCell.Str(data.t.cost, 2),
+                XCell.Str(data.t.notes, 2)
             )
         )
         val firstRow = rows.size + 1
@@ -510,7 +740,7 @@ object ReportExporter {
             rows.add(
                 listOf(
                     XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
-                    XCell.Str(monthLabel(r.dateEpochDay), txtS),
+                    XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
                     XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
                     XCell.Str(r.title, txtS),
                     XCell.Num(r.cost, numS),
@@ -521,7 +751,7 @@ object ReportExporter {
         val lastRow = rows.size
         rows.add(
             listOf(
-                XCell.Str("Итого", 4),
+                XCell.Str(data.t.total, 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
@@ -529,22 +759,22 @@ object ReportExporter {
                 XCell.Str("", 4)
             )
         )
-        return XSheet("Прочие расходы", listOf(14.0, 14.0, 22.0, 26.0, 14.0, 28.0), rows)
+        return XSheet(data.t.sheetOther, listOf(14.0, 14.0, 22.0, 26.0, 14.0, 28.0), rows)
     }
 
     private fun buildHarvestSheet(data: ExportData): XSheet {
         val rows = mutableListOf<List<XCell>>()
-        rows.add(listOf(XCell.Str("Урожай (продажи) • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(listOf(XCell.Str("${data.t.harvestSalesTitle} • ${data.year} • ${data.scopeLabel}", 1)))
         rows.add(
             listOf(
-                XCell.Str("Дата", 2),
-                XCell.Str("Месяц", 2),
-                XCell.Str("Участок", 2),
-                XCell.Str("Продукт", 2),
-                XCell.Str("Кол-во (кг)", 2),
-                XCell.Str("Цена за 1 кг", 2),
-                XCell.Str("Сумма", 2),
-                XCell.Str("Заметки", 2)
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.plot, 2),
+                XCell.Str(data.t.product, 2),
+                XCell.Str(data.t.qtyKg, 2),
+                XCell.Str(data.t.pricePerKg, 2),
+                XCell.Str(data.t.amount, 2),
+                XCell.Str(data.t.notes, 2)
             )
         )
         val firstRow = rows.size + 1
@@ -556,7 +786,7 @@ object ReportExporter {
             rows.add(
                 listOf(
                     XCell.Str(formatEpochDay(r.saleDateEpochDay), txtS),
-                    XCell.Str(monthLabel(r.saleDateEpochDay), txtS),
+                    XCell.Str(monthLabel(r.saleDateEpochDay, data.t), txtS),
                     XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
                     XCell.Str(r.productName, txtS),
                     XCell.Num(r.quantityKg, numS),
@@ -570,7 +800,7 @@ object ReportExporter {
         // Намеренно не суммируем килограммы разных культур — только общую выручку!
         rows.add(
             listOf(
-                XCell.Str("Итого выручка", 4),
+                XCell.Str(data.t.totalRevenue, 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
@@ -580,7 +810,7 @@ object ReportExporter {
                 XCell.Str("", 4)
             )
         )
-        return XSheet("Урожай", listOf(14.0, 14.0, 20.0, 22.0, 13.0, 14.0, 15.0, 26.0), rows)
+        return XSheet(data.t.sheetHarvest, listOf(14.0, 14.0, 20.0, 22.0, 13.0, 14.0, 15.0, 26.0), rows)
     }
 
     private fun buildContentTypesXml(sheetCount: Int): String {
@@ -700,7 +930,7 @@ object ReportExporter {
 
     fun exportPdf(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): Result<SavedReport> =
         runCatching {
-            val data = prepareData(uiState, year, fieldId)
+            val data = prepareData(context, uiState, year, fieldId)
             val file = File(exportsDir(context), "${data.fileBaseName}.pdf")
 
             val pageWidth = 595 // A4 points
@@ -753,7 +983,7 @@ object ReportExporter {
             fun newPageIfNeeded(neededHeight: Float) {
                 if (y + neededHeight > pageHeight - margin - 20f) {
                     subPaint.textAlign = Paint.Align.CENTER
-                    canvas.drawText("ADIL FARM • ${data.year} • Стр. $pageNum", pageWidth / 2f, pageHeight - 16f, subPaint)
+                    canvas.drawText("ADIL FARM • ${data.year} • ${data.t.pageLabel} $pageNum", pageWidth / 2f, pageHeight - 16f, subPaint)
                     subPaint.textAlign = Paint.Align.LEFT
                     pdf.finishPage(page)
                     pageNum++
@@ -779,7 +1009,7 @@ object ReportExporter {
             // Header
             canvas.drawText("ADIL FARM — Agro Manager", margin, y + 12f, titlePaint)
             y += 22f
-            canvas.drawText("Годовой отчёт • ${data.year} • ${data.scopeLabel}", margin, y + 6f, subPaint)
+            canvas.drawText("${data.t.annualReport} • ${data.year} • ${data.scopeLabel}", margin, y + 6f, subPaint)
             y += 14f
             canvas.drawLine(margin, y, margin + contentWidth, y, linePaint)
             y += 16f
@@ -794,26 +1024,26 @@ object ReportExporter {
             }.toDouble()
             val net = harvestTotal - totalExp
 
-            canvas.drawText("1. Финансы", margin, y + 8f, sectionPaint)
+            canvas.drawText(data.t.pdfSec1Finance, margin, y + 8f, sectionPaint)
             y += 14f
-            drawRow(listOf("Показатель" to contentWidth * 0.65f, "Сумма" to contentWidth * 0.35f), fillHeader, headerTextPaint)
-            drawRow(listOf("Выручка (Урожай)" to contentWidth * 0.65f, formatNum(harvestTotal) to contentWidth * 0.35f), null, textPaint)
-            drawRow(listOf("Работы" to contentWidth * 0.65f, formatNum(workTotal) to contentWidth * 0.35f), fillAlt, textPaint)
-            drawRow(listOf("Защита и удобрения" to contentWidth * 0.65f, formatNum(treatTotal) to contentWidth * 0.35f), null, textPaint)
-            drawRow(listOf("Прочие расходы" to contentWidth * 0.65f, formatNum(otherTotal) to contentWidth * 0.35f), fillAlt, textPaint)
-            drawRow(listOf("Всего расходов" to contentWidth * 0.65f, formatNum(totalExp) to contentWidth * 0.35f), null, boldPaint)
-            drawRow(listOf("Результат (Выручка − Расходы)" to contentWidth * 0.65f, formatNum(net) to contentWidth * 0.35f), fillAlt, boldPaint)
+            drawRow(listOf(data.t.indicatorCol to contentWidth * 0.65f, data.t.amount to contentWidth * 0.35f), fillHeader, headerTextPaint)
+            drawRow(listOf(data.t.revenueHarvest to contentWidth * 0.65f, formatNum(harvestTotal) to contentWidth * 0.35f), null, textPaint)
+            drawRow(listOf(data.t.works to contentWidth * 0.65f, formatNum(workTotal) to contentWidth * 0.35f), fillAlt, textPaint)
+            drawRow(listOf(data.t.treatment to contentWidth * 0.65f, formatNum(treatTotal) to contentWidth * 0.35f), null, textPaint)
+            drawRow(listOf(data.t.otherExpenses to contentWidth * 0.65f, formatNum(otherTotal) to contentWidth * 0.35f), fillAlt, textPaint)
+            drawRow(listOf(data.t.totalExpensesLabel to contentWidth * 0.65f, formatNum(totalExp) to contentWidth * 0.35f), null, boldPaint)
+            drawRow(listOf(data.t.netResultLabel to contentWidth * 0.65f, formatNum(net) to contentWidth * 0.35f), fillAlt, boldPaint)
             y += 14f
 
             // Irrigation summary & dates
             newPageIfNeeded(60f)
             val totalIrrMin = data.irrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
-            canvas.drawText("2. Полив", margin, y + 8f, sectionPaint)
+            canvas.drawText(data.t.pdfSec2Irr, margin, y + 8f, sectionPaint)
             y += 14f
-            drawRow(listOf("Всего времени полива за год" to contentWidth * 0.65f, formatDuration(totalIrrMin) to contentWidth * 0.35f), fillBlue, boldPaint)
+            drawRow(listOf(data.t.totalIrrYear to contentWidth * 0.65f, formatDuration(totalIrrMin) to contentWidth * 0.35f), fillBlue, boldPaint)
             if (data.irrigation.isNotEmpty()) {
                 drawRow(
-                    listOf("Дата" to contentWidth * 0.22f, "Участок" to contentWidth * 0.50f, "Длительность" to contentWidth * 0.28f),
+                    listOf(data.t.date to contentWidth * 0.22f, data.t.plot to contentWidth * 0.50f, data.t.durationShort to contentWidth * 0.28f),
                     fillHeader,
                     headerTextPaint
                 )
@@ -834,10 +1064,10 @@ object ReportExporter {
             // Work details
             if (data.works.isNotEmpty()) {
                 newPageIfNeeded(48f)
-                canvas.drawText("3. Работы", margin, y + 8f, sectionPaint)
+                canvas.drawText(data.t.pdfSec3Works, margin, y + 8f, sectionPaint)
                 y += 14f
                 drawRow(
-                    listOf("Дата" to contentWidth * 0.17f, "Участок" to contentWidth * 0.25f, "Работа" to contentWidth * 0.38f, "Стоимость" to contentWidth * 0.20f),
+                    listOf(data.t.date to contentWidth * 0.17f, data.t.plot to contentWidth * 0.25f, data.t.workShort to contentWidth * 0.38f, data.t.cost to contentWidth * 0.20f),
                     fillHeader, headerTextPaint
                 )
                 data.works.forEachIndexed { i, r ->
@@ -857,15 +1087,15 @@ object ReportExporter {
             // Treatment & Fertilizer details
             if (data.treatments.isNotEmpty()) {
                 newPageIfNeeded(48f)
-                canvas.drawText("4. Защита и удобрения", margin, y + 8f, sectionPaint)
+                canvas.drawText(data.t.pdfSec4Treat, margin, y + 8f, sectionPaint)
                 y += 14f
                 drawRow(
-                    listOf("Дата" to contentWidth * 0.16f, "Тип" to contentWidth * 0.16f, "Название" to contentWidth * 0.34f, "Кол-во" to contentWidth * 0.15f, "Сумма" to contentWidth * 0.19f),
+                    listOf(data.t.date to contentWidth * 0.16f, data.t.type to contentWidth * 0.16f, data.t.name to contentWidth * 0.34f, data.t.qty to contentWidth * 0.15f, data.t.amount to contentWidth * 0.19f),
                     fillHeader, headerTextPaint
                 )
                 data.treatments.forEachIndexed { i, r ->
-                    val tLabel = if (r.type == TreatmentFertilizerType.FERTILIZER.name) "Удобрение" else "Защита"
-                    val uLabel = if (r.unit == MeasurementUnit.KILOGRAMS.name) "кг" else "л"
+                    val tLabel = if (r.type == TreatmentFertilizerType.FERTILIZER.name) data.t.typeFertilizer else data.t.typeProtection
+                    val uLabel = if (r.unit == MeasurementUnit.KILOGRAMS.name) data.t.unitKg else data.t.unitL
                     drawRow(
                         listOf(
                             formatEpochDay(r.dateEpochDay) to contentWidth * 0.16f,
@@ -883,10 +1113,10 @@ object ReportExporter {
             // Other expenses details
             if (data.otherExpenses.isNotEmpty()) {
                 newPageIfNeeded(48f)
-                canvas.drawText("5. Прочие расходы", margin, y + 8f, sectionPaint)
+                canvas.drawText(data.t.pdfSec5Other, margin, y + 8f, sectionPaint)
                 y += 14f
                 drawRow(
-                    listOf("Дата" to contentWidth * 0.17f, "Участок" to contentWidth * 0.25f, "Название" to contentWidth * 0.38f, "Стоимость" to contentWidth * 0.20f),
+                    listOf(data.t.date to contentWidth * 0.17f, data.t.plot to contentWidth * 0.25f, data.t.name to contentWidth * 0.38f, data.t.cost to contentWidth * 0.20f),
                     fillHeader, headerTextPaint
                 )
                 data.otherExpenses.forEachIndexed { i, r ->
@@ -906,10 +1136,10 @@ object ReportExporter {
             // Harvest sales details
             if (data.harvest.isNotEmpty()) {
                 newPageIfNeeded(48f)
-                canvas.drawText("6. Урожай (продажи)", margin, y + 8f, sectionPaint)
+                canvas.drawText(data.t.pdfSec6Harvest, margin, y + 8f, sectionPaint)
                 y += 14f
                 drawRow(
-                    listOf("Дата" to contentWidth * 0.16f, "Продукт" to contentWidth * 0.30f, "Кг" to contentWidth * 0.15f, "Цена/кг" to contentWidth * 0.17f, "Сумма" to contentWidth * 0.22f),
+                    listOf(data.t.date to contentWidth * 0.16f, data.t.product to contentWidth * 0.30f, data.t.kgShort to contentWidth * 0.15f, data.t.priceKgShort to contentWidth * 0.17f, data.t.amount to contentWidth * 0.22f),
                     fillHeader, headerTextPaint
                 )
                 data.harvest.forEachIndexed { i, r ->
@@ -927,14 +1157,14 @@ object ReportExporter {
             }
 
             subPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText("ADIL FARM • ${data.year} • Стр. $pageNum", pageWidth / 2f, pageHeight - 16f, subPaint)
+            canvas.drawText("ADIL FARM • ${data.year} • ${data.t.pageLabel} $pageNum", pageWidth / 2f, pageHeight - 16f, subPaint)
             pdf.finishPage(page)
 
             FileOutputStream(file).use { pdf.writeTo(it) }
             pdf.close()
 
             val mime = "application/pdf"
-            val location = saveToDownloads(context, file, mime)
+            val location = saveToDownloads(context, file, mime, data.t)
             SavedReport(fileName = file.name, locationLabel = location, shareFile = file, mimeType = mime)
         }
 }
