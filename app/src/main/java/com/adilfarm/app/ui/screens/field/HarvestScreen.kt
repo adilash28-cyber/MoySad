@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -89,6 +90,7 @@ fun HarvestScreen(
     onBack: () -> Unit
 ) {
     var editingRecord by remember { mutableStateOf<HarvestSaleRecord?>(null) }
+    val strings = S
     var showForm by remember { mutableStateOf(false) }
     var recordToDelete by remember { mutableStateOf<HarvestSaleRecord?>(null) }
 
@@ -119,13 +121,13 @@ fun HarvestScreen(
                 contentColor = SurfaceWhite,
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
+                Icon(Icons.Default.Add, contentDescription = strings.add, modifier = Modifier.size(28.dp))
             }
         },
         bottomBar = {
             if (records.isNotEmpty()) {
                 SectionTotalCard(
-                    label = "Итого доход:",
+                    label = strings.totalIncomeLabel,
                     amountText = formatMoney(totalIncome),
                     amountColor = DarkGreen,
                     backgroundColor = LightGreen,
@@ -151,13 +153,13 @@ fun HarvestScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = strings.back,
                         tint = DarkGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Урожай",
+                        text = strings.secHarvest,
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
@@ -182,7 +184,7 @@ fun HarvestScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Продаж урожая пока нет",
+                        text = strings.noHarvestYet,
                         style = MaterialTheme.typography.titleMedium,
                         color = SecondaryText
                     )
@@ -220,13 +222,13 @@ fun HarvestScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "${formatEpochDay(record.saleDateEpochDay)} • ${formatNumber(record.quantityKg)} кг × ${formatMoney(record.pricePerKg)}",
+                                        text = "${formatEpochDay(record.saleDateEpochDay)} • ${formatNumber(record.quantityKg)} ${strings.unitKg} × ${formatMoney(record.pricePerKg)}",
                                         fontSize = 13.sp,
                                         color = SecondaryText
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "Итого: ${formatMoney(record.totalAmount)}",
+                                        text = "${strings.totalAmountLabel} ${formatMoney(record.totalAmount)}",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = DarkGreen
@@ -243,7 +245,7 @@ fun HarvestScreen(
                                 IconButton(onClick = { recordToDelete = record }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Удалить",
+                                        contentDescription = strings.delete,
                                         tint = DangerRed.copy(alpha = 0.8f)
                                     )
                                 }
@@ -271,8 +273,8 @@ fun HarvestScreen(
 
     recordToDelete?.let { record ->
         ConfirmDeleteDialog(
-            title = "Удалить продажу?",
-            message = "Запись «${record.productName}» будет удалена.",
+            title = strings.deleteSaleTitle,
+            message = String.format(strings.deleteNamedMsgFormat, record.productName),
             onDismiss = { recordToDelete = null },
             onConfirmDelete = {
                 onDelete(record.id)
@@ -296,6 +298,7 @@ private fun HarvestFormDialog(
     var qtyText by remember { mutableStateOf(toEditableNumberString(initial?.quantityKg)) }
     var priceText by remember { mutableStateOf(toEditableNumberString(initial?.pricePerKg)) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val total = BigDecimal.valueOf(parseDecimalInput(qtyText) ?: 0.0)
@@ -305,20 +308,20 @@ private fun HarvestFormDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        title = { Text(if (initial == null) "Новая продажа урожая" else "Редактировать продажу") },
+        title = { Text(if (initial == null) strings.newHarvestSale else strings.editSale) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = productName,
                     onValueChange = { productName = it },
-                    label = { Text("Название продукта *") },
+                    label = { Text(strings.harvestProductRequired) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
                 )
                 DatePickerField(
-                    label = "Дата продажи",
+                    label = strings.saleDateLabel,
                     epochDay = dateEpochDay,
                     onDateSelected = { dateEpochDay = it },
                     allowFutureDates = false
@@ -329,7 +332,7 @@ private fun HarvestFormDialog(
                         onValueChange = { input ->
                             qtyText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
                         },
-                        label = { Text("Кол-во, кг *") },
+                        label = { Text(strings.qtyKgRequired) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         visualTransformation = ThousandsSeparatorVisualTransformation(),
                         singleLine = true,
@@ -342,7 +345,7 @@ private fun HarvestFormDialog(
                         onValueChange = { input ->
                             priceText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
                         },
-                        label = { Text("Цена за 1 кг *") },
+                        label = { Text(strings.pricePerKgRequired) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         visualTransformation = ThousandsSeparatorVisualTransformation(),
                         singleLine = true,
@@ -359,13 +362,13 @@ private fun HarvestFormDialog(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "Общая сумма:", color = DarkGreen, fontWeight = FontWeight.Medium)
+                    Text(text = strings.totalAmountLabel, color = DarkGreen, fontWeight = FontWeight.Medium)
                     Text(text = formatMoney(total), color = DarkGreen, fontWeight = FontWeight.Bold)
                 }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Примечание (необязательно)") },
+                    label = { Text(strings.noteOptional) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
@@ -377,7 +380,7 @@ private fun HarvestFormDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена", color = SecondaryText)
+                Text(strings.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -386,15 +389,15 @@ private fun HarvestFormDialog(
                     val qty = parseDecimalInput(qtyText)
                     val price = parseDecimalInput(priceText)
                     if (productName.isBlank()) {
-                        errorText = "Введите название продукта"
+                        errorText = strings.errEnterHarvestProduct
                         return@Button
                     }
                     if (qty == null || qty <= 0.0) {
-                        errorText = "Введите количество в кг"
+                        errorText = strings.errEnterQtyKg
                         return@Button
                     }
                     if (price == null || price < 0.0) {
-                        errorText = "Введите цену за 1 кг"
+                        errorText = strings.errEnterPricePerKg
                         return@Button
                     }
                     onSave(
@@ -411,7 +414,7 @@ private fun HarvestFormDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text("Сохранить")
+                Text(strings.save)
             }
         }
     )

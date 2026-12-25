@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -95,6 +96,7 @@ fun TreatmentFertilizerScreen(
     onBack: () -> Unit
 ) {
     var editingRecord by remember { mutableStateOf<TreatmentFertilizerRecord?>(null) }
+    val strings = S
     var showForm by remember { mutableStateOf(false) }
     var recordToDelete by remember { mutableStateOf<TreatmentFertilizerRecord?>(null) }
     var selectedFilter by remember { mutableStateOf<TreatmentFertilizerType?>(null) }
@@ -138,14 +140,14 @@ fun TreatmentFertilizerScreen(
                     contentColor = SurfaceWhite,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
+                    Icon(Icons.Default.Add, contentDescription = strings.add, modifier = Modifier.size(28.dp))
                 }
             }
         },
         bottomBar = {
             if (filteredRecords.isNotEmpty()) {
                 SectionTotalCard(
-                    label = "Итого расходы:",
+                    label = strings.totalExpensesLabel,
                     amountText = formatMoney(totalCost),
                     amountColor = DangerRed,
                     backgroundColor = DangerRed.copy(alpha = 0.08f),
@@ -171,18 +173,18 @@ fun TreatmentFertilizerScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = strings.back,
                         tint = DarkGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Защита и удобрения",
+                        text = strings.secTreatment,
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • Записей: ${records.size}",
+                        text = "$fieldName • ${records.size}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )
@@ -197,13 +199,13 @@ fun TreatmentFertilizerScreen(
                 FilterChip(
                     selected = selectedFilter == null,
                     onClick = { selectedFilter = null },
-                    label = { Text("Все") }
+                    label = { Text(strings.all) }
                 )
                 TreatmentFertilizerType.entries.forEach { type ->
                     FilterChip(
                         selected = selectedFilter == type,
                         onClick = { selectedFilter = type },
-                        label = { Text(type.title) }
+                        label = { Text(if (type == TreatmentFertilizerType.FERTILIZER) strings.fertilizer else strings.protection) }
                     )
                 }
             }
@@ -219,7 +221,7 @@ fun TreatmentFertilizerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Записей пока нет",
+                        text = strings.noRecordsYet,
                         style = MaterialTheme.typography.titleMedium,
                         color = SecondaryText
                     )
@@ -232,11 +234,11 @@ fun TreatmentFertilizerScreen(
                 ) {
                     items(filteredRecords, key = { it.id }) { record ->
                         val typeLabel = if (record.type == TreatmentFertilizerType.FERTILIZER.name) {
-                            "Удобрение"
+                            strings.fertilizer
                         } else {
-                            "Защита"
+                            strings.protection
                         }
-                        val unitLabel = if (record.unit == MeasurementUnit.KILOGRAMS.name) "кг" else "л"
+                        val unitLabel = if (record.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
 
                         Card(
                             modifier = Modifier
@@ -270,7 +272,7 @@ fun TreatmentFertilizerScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "Стоимость: ${formatMoney(record.cost)}",
+                                        text = "${strings.costLabel} ${formatMoney(record.cost)}",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = DangerRed
@@ -287,7 +289,7 @@ fun TreatmentFertilizerScreen(
                                 IconButton(onClick = { recordToDelete = record }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Удалить",
+                                        contentDescription = strings.delete,
                                         tint = DangerRed.copy(alpha = 0.8f)
                                     )
                                 }
@@ -316,8 +318,8 @@ fun TreatmentFertilizerScreen(
 
     recordToDelete?.let { record ->
         ConfirmDeleteDialog(
-            title = "Удалить запись?",
-            message = "Запись «${record.productName}» будет удалена.",
+            title = strings.deleteRecordTitle,
+            message = String.format(strings.deleteNamedMsgFormat, record.productName),
             onDismiss = { recordToDelete = null },
             onConfirmDelete = {
                 onDelete(record.id)
@@ -360,6 +362,7 @@ private fun TreatmentFormDialog(
     var quantityText by remember { mutableStateOf(toEditableNumberString(initial?.quantity)) }
     var costText by remember { mutableStateOf(toEditableNumberString(initial?.cost)) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -368,10 +371,10 @@ private fun TreatmentFormDialog(
         title = {
             Text(
                 when {
-                    initial != null -> "Редактировать запись"
-                    lockedType == TreatmentFertilizerType.TREATMENT -> "Добавить защиту"
-                    lockedType == TreatmentFertilizerType.FERTILIZER -> "Добавить удобрение"
-                    else -> "Новая запись"
+                    initial != null -> strings.editRecord
+                    lockedType == TreatmentFertilizerType.TREATMENT -> strings.addProtection
+                    lockedType == TreatmentFertilizerType.FERTILIZER -> strings.addFertilizer
+                    else -> strings.newRecord
                 }
             )
         },
@@ -383,13 +386,13 @@ private fun TreatmentFormDialog(
                             FilterChip(
                                 selected = selectedType == type,
                                 onClick = { selectedType = type },
-                                label = { Text(type.title) }
+                                label = { Text(if (type == TreatmentFertilizerType.FERTILIZER) strings.fertilizer else strings.protection) }
                             )
                         }
                     }
                 }
                 DatePickerField(
-                    label = "Дата",
+                    label = strings.date,
                     epochDay = dateEpochDay,
                     onDateSelected = { dateEpochDay = it },
                     allowFutureDates = false
@@ -397,7 +400,7 @@ private fun TreatmentFormDialog(
                 OutlinedTextField(
                     value = productName,
                     onValueChange = { productName = it },
-                    label = { Text("Название препарата / удобрения *") },
+                    label = { Text(strings.productOrFertRequired) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -409,7 +412,7 @@ private fun TreatmentFormDialog(
                         onValueChange = { input ->
                             quantityText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
                         },
-                        label = { Text("Кол-во *") },
+                        label = { Text(strings.qtyRequired) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         visualTransformation = ThousandsSeparatorVisualTransformation(),
                         singleLine = true,
@@ -421,7 +424,7 @@ private fun TreatmentFormDialog(
                         FilterChip(
                             selected = selectedUnit == unit,
                             onClick = { selectedUnit = unit },
-                            label = { Text(unit.shortLabel) }
+                            label = { Text(if (unit == MeasurementUnit.KILOGRAMS) strings.unitKg else strings.unitL) }
                         )
                     }
                 }
@@ -430,7 +433,7 @@ private fun TreatmentFormDialog(
                     onValueChange = { input ->
                         costText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
                     },
-                    label = { Text("Стоимость *") },
+                    label = { Text(strings.costRequired) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     visualTransformation = ThousandsSeparatorVisualTransformation(),
                     singleLine = true,
@@ -441,7 +444,7 @@ private fun TreatmentFormDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Примечание (необязательно)") },
+                    label = { Text(strings.noteOptional) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
@@ -453,7 +456,7 @@ private fun TreatmentFormDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена", color = SecondaryText)
+                Text(strings.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -462,15 +465,15 @@ private fun TreatmentFormDialog(
                     val qty = parseDecimalInput(quantityText)
                     val cost = parseDecimalInput(costText)
                     if (productName.isBlank()) {
-                        errorText = "Введите название"
+                        errorText = strings.errEnterTreatmentName
                         return@Button
                     }
                     if (qty == null || qty <= 0.0) {
-                        errorText = "Введите количество"
+                        errorText = strings.errEnterQty
                         return@Button
                     }
                     if (cost == null || cost < 0.0) {
-                        errorText = "Введите стоимость"
+                        errorText = strings.errEnterCost
                         return@Button
                     }
                     onSave(
@@ -489,7 +492,7 @@ private fun TreatmentFormDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text("Сохранить")
+                Text(strings.save)
             }
         }
     )

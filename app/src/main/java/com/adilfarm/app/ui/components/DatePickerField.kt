@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.theme.InputBackground
 import com.adilfarm.app.ui.theme.InputBorder
 import com.adilfarm.app.ui.theme.PrimaryGreen

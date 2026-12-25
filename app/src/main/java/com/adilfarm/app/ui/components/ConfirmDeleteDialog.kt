@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.theme.DangerRed
 import com.adilfarm.app.ui.theme.SecondaryText
 
@@ -28,7 +29,7 @@ fun ConfirmDeleteDialog(
         text = { Text(text = message) },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Отмена", color = SecondaryText)
+                Text(text = S.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -36,7 +37,7 @@ fun ConfirmDeleteDialog(
                 onClick = onConfirmDelete,
                 colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
             ) {
-                Text(text = "Удалить")
+                Text(text = S.delete)
             }
         }
     )

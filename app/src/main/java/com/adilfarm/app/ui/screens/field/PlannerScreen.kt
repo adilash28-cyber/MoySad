@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,6 +96,7 @@ fun PlannerScreen(
     onBack: () -> Unit
 ) {
     var editingTask by remember { mutableStateOf<PlannerTask?>(null) }
+    val strings = S
     var showForm by remember { mutableStateOf(false) }
     var taskToDelete by remember { mutableStateOf<PlannerTask?>(null) }
     val context = LocalContext.current
@@ -129,7 +131,7 @@ fun PlannerScreen(
                 contentColor = SurfaceWhite,
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
+                Icon(Icons.Default.Add, contentDescription = strings.add, modifier = Modifier.size(28.dp))
             }
         }
     ) { innerPadding ->
@@ -148,13 +150,13 @@ fun PlannerScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = strings.back,
                         tint = DarkGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Планировщик",
+                        text = strings.secPlanner,
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
@@ -179,7 +181,7 @@ fun PlannerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Запланированных задач пока нет",
+                        text = strings.noTasksYet,
                         style = MaterialTheme.typography.titleMedium,
                         color = SecondaryText
                     )
@@ -227,7 +229,7 @@ fun PlannerScreen(
                                     } else ""
                                     Text(
                                         text = plotPrefix + formatEpochDay(task.dueDateEpochDay) +
-                                            if (task.isCompleted) " • Выполнено" else " • Не выполнено",
+                                            if (task.isCompleted) " • ${strings.statusDone}" else " • ${strings.statusNotDone}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = SecondaryText
                                     )
@@ -242,7 +244,7 @@ fun PlannerScreen(
                                 IconButton(onClick = { taskToDelete = task }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Удалить",
+                                        contentDescription = strings.delete,
                                         tint = DangerRed.copy(alpha = 0.8f)
                                     )
                                 }
@@ -276,8 +278,8 @@ fun PlannerScreen(
 
     taskToDelete?.let { task ->
         ConfirmDeleteDialog(
-            title = "Удалить задачу?",
-            message = "Задача «${task.title}» будет удалена.",
+            title = strings.deleteTaskTitle,
+            message = String.format(strings.deleteNamedMsgFormat, task.title),
             onDismiss = { taskToDelete = null },
             onConfirmDelete = {
                 onDelete(task.id)
@@ -305,18 +307,19 @@ private fun PlannerFormDialog(
         mutableStateOf(initial?.fieldId ?: if (isGlobal) fields.firstOrNull()?.id ?: "" else fieldId)
     }
     var plotMenuExpanded by remember { mutableStateOf(false) }
+    val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        title = { Text(if (initial == null) "Новая задача" else "Редактировать задачу") },
+        title = { Text(if (initial == null) strings.newTask else strings.editTask) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Название задачи *") },
+                    label = { Text(strings.taskTitleRequired) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -324,7 +327,7 @@ private fun PlannerFormDialog(
                 )
                 if (isGlobal && fields.isNotEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        val selectedName = fields.firstOrNull { it.id == selectedFieldId }?.name ?: "Выберите участок"
+                        val selectedName = fields.firstOrNull { it.id == selectedFieldId }?.name ?: strings.errEnterTaskTitle.let { strings.selectPlotLabel }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -336,13 +339,13 @@ private fun PlannerFormDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Участок: $selectedName",
+                                text = "${strings.plot}: $selectedName",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = PrimaryText
                             )
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Выбрать участок",
+                                contentDescription = strings.selectPlotLabel,
                                 tint = DarkGreen
                             )
                         }
@@ -363,20 +366,20 @@ private fun PlannerFormDialog(
                     }
                 }
                 DatePickerField(
-                    label = "Дата выполнения",
+                    label = strings.dueDateLabel,
                     epochDay = dateEpochDay,
                     onDateSelected = { dateEpochDay = it }
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Примечание (необязательно)") },
+                    label = { Text(strings.noteOptional) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
                 )
                 Text(
-                    text = "Напоминание придёт за 1 день до срока в 09:00.",
+                    text = strings.reminderNote,
                     style = MaterialTheme.typography.bodyMedium,
                     color = SecondaryText
                 )
@@ -387,14 +390,14 @@ private fun PlannerFormDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена", color = SecondaryText)
+                Text(strings.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
             Button(
                 onClick = {
                     if (title.isBlank()) {
-                        errorText = "Введите название задачи"
+                        errorText = strings.errEnterTaskTitle
                         return@Button
                     }
                     onSave(
@@ -412,7 +415,7 @@ private fun PlannerFormDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text("Сохранить")
+                Text(strings.save)
             }
         }
     )

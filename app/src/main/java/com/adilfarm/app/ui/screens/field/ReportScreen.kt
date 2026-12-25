@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +82,7 @@ fun ReportScreen(
     uiState: GardenUiState,
     onBack: () -> Unit
 ) {
+    val strings = S
     val years = remember(uiState) { uiState.availableReportYears() }
     var selectedYear by remember(years) { mutableStateOf(years.firstOrNull() ?: LocalDate.now().year) }
     var selectedFieldId by remember(fieldId, isGlobalReport) {
@@ -134,13 +136,13 @@ fun ReportScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = strings.back,
                         tint = DarkGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isGlobalReport) "Общий отчёт" else "Отчёт • ${fieldName ?: ""}",
+                        text = if (isGlobalReport) strings.globalReport else "${strings.secReport} • ${fieldName ?: ""}",
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
@@ -154,7 +156,7 @@ fun ReportScreen(
                     IconButton(onClick = { exportMenuExpanded = true }) {
                         Icon(
                             imageVector = Icons.Outlined.Download,
-                            contentDescription = "Экспорт отчёта",
+                            contentDescription = strings.exportReport,
                             tint = DarkGreen
                         )
                     }
@@ -201,9 +203,9 @@ fun ReportScreen(
             if (isGlobalReport) {
                 var expanded by remember { mutableStateOf(false) }
                 val selectedLabel = if (selectedFieldId == null) {
-                    "Все участки"
+                    strings.allPlots
                 } else {
-                    uiState.fields.firstOrNull { it.id == selectedFieldId }?.name ?: "Все участки"
+                    uiState.fields.firstOrNull { it.id == selectedFieldId }?.name ?: strings.allPlots
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -230,7 +232,7 @@ fun ReportScreen(
                             )
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Выбрать участок",
+                                contentDescription = strings.selectPlotLabel,
                                 tint = DarkGreen
                             )
                         }
@@ -244,7 +246,7 @@ fun ReportScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    text = "Все участки",
+                                    text = strings.allPlots,
                                     fontWeight = if (selectedFieldId == null) FontWeight.Bold else FontWeight.Normal,
                                     color = if (selectedFieldId == null) DarkGreen else com.adilfarm.app.ui.theme.PrimaryText
                                 )
@@ -295,13 +297,13 @@ fun ReportScreen(
                 FilterChip(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    label = { Text("Финансы") },
+                    label = { Text(strings.tabFinance) },
                     modifier = Modifier.weight(1f)
                 )
                 FilterChip(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    label = { Text("Полив") },
+                    label = { Text(strings.secIrrigation) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -329,13 +331,13 @@ fun ReportScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Итого доходы",
+                            text = strings.totalIncomes,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = DarkGreen
                         )
                         Text(
-                            text = "Продажа урожая",
+                            text = strings.harvestSalesRow,
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText
                         )
@@ -349,7 +351,7 @@ fun ReportScreen(
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Показать записи",
+                        contentDescription = S.showRecords,
                         tint = DarkGreen
                     )
                 }
@@ -371,17 +373,17 @@ fun ReportScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ReportSubItem(
-                        label = "Работы",
+                        label = strings.secWork,
                         value = formatMoney(summary.workExpenses),
                         onClick = { detailCategory = ReportDetailCategory.WORKS }
                     )
                     ReportSubItem(
-                        label = "Защита и удобрения",
+                        label = strings.secTreatment,
                         value = formatMoney(summary.treatmentFertilizerExpenses),
                         onClick = { detailCategory = ReportDetailCategory.TREATMENTS }
                     )
                     ReportSubItem(
-                        label = "Прочие расходы",
+                        label = strings.secOtherExpenses,
                         value = formatMoney(summary.otherExpenses),
                         onClick = { detailCategory = ReportDetailCategory.OTHER_EXPENSES }
                     )
@@ -397,7 +399,7 @@ fun ReportScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Итого расходы",
+                            text = strings.totalExpenses,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = DangerRed
@@ -430,7 +432,7 @@ fun ReportScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Чистый результат",
+                        text = strings.netResult,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = SurfaceWhite.copy(alpha = 0.9f)
@@ -447,7 +449,7 @@ fun ReportScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Нажмите на любой пункт выше, чтобы открыть список записей. Полив и планировщик не включаются в расходы.",
+                text = strings.reportTapHint,
                 style = MaterialTheme.typography.bodyMedium,
                 color = SecondaryText
             )
@@ -480,13 +482,13 @@ fun ReportScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Всего полива",
+                            text = strings.totalIrrigation,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = IrrigationBlue
                         )
                         Text(
-                            text = "$totalHours ч $remMinutes мин",
+                            text = "$totalHours ${strings.unitHour} $remMinutes ${strings.unitMin}",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = IrrigationBlue
@@ -514,7 +516,7 @@ fun ReportScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "По участкам",
+                                text = strings.tabByPlot,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = PrimaryText
@@ -543,7 +545,7 @@ fun ReportScreen(
                                         )
                                     }
                                     Text(
-                                        text = "$fH ч $fM мин",
+                                        text = "$fH ${strings.unitHour} $fM ${strings.unitMin}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = IrrigationBlue
@@ -569,7 +571,7 @@ fun ReportScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "Даты полива",
+                                text = strings.tabIrrigationDates,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = PrimaryText
@@ -598,7 +600,7 @@ fun ReportScreen(
                                         }
                                     }
                                     Text(
-                                        text = "${rec.durationHours} ч ${rec.durationMinutes} мин",
+                                        text = "${rec.durationHours} ${strings.unitHour} ${rec.durationMinutes} ${strings.unitMin}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = IrrigationBlue
@@ -618,7 +620,7 @@ fun ReportScreen(
         AlertDialog(
             onDismissRequest = { savedReport = null },
             shape = RoundedCornerShape(20.dp),
-            title = { Text("Отчёт сохранён") },
+            title = { Text(strings.reportSaved) },
             text = {
                 Text("Файл «${report.fileName}» сохранён в папку «${report.locationLabel}».")
             },
@@ -629,12 +631,12 @@ fun ReportScreen(
                         savedReport = null
                     }
                 ) {
-                    Text("Поделиться", color = PrimaryGreen)
+                    Text(strings.share, color = PrimaryGreen)
                 }
             },
             confirmButton = {
                 TextButton(onClick = { savedReport = null }) {
-                    Text("Готово", color = DarkGreen, fontWeight = FontWeight.Bold)
+                    Text(strings.done, color = DarkGreen, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -649,10 +651,10 @@ fun ReportScreen(
         val shortDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru", "RU"))
 
         val dialogTitle = when (openCategory) {
-            ReportDetailCategory.HARVEST -> "Продажа урожая ($selectedYear)"
-            ReportDetailCategory.WORKS -> "Работы ($selectedYear)"
-            ReportDetailCategory.TREATMENTS -> "Защита и удобрения ($selectedYear)"
-            ReportDetailCategory.OTHER_EXPENSES -> "Прочие расходы ($selectedYear)"
+            ReportDetailCategory.HARVEST -> "${strings.harvestSalesRow} ($selectedYear)"
+            ReportDetailCategory.WORKS -> "${strings.secWork} ($selectedYear)"
+            ReportDetailCategory.TREATMENTS -> "${strings.secTreatment} ($selectedYear)"
+            ReportDetailCategory.OTHER_EXPENSES -> "${strings.secOtherExpenses} ($selectedYear)"
         }
 
         val items: List<ReportDetailRow> = when (openCategory) {
@@ -661,11 +663,11 @@ fun ReportScreen(
                 .sortedByDescending { it.saleDateEpochDay }
                 .map { rec ->
                     val dateStr = LocalDate.ofEpochDay(rec.saleDateEpochDay).format(shortDateFmt)
-                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     val total = rec.quantityKg * rec.pricePerKg
                     ReportDetailRow(
-                        title = rec.productName.ifBlank { "Урожай" },
-                        subtitle = "$plotPrefix$dateStr • ${rec.quantityKg} кг × ${formatMoney(rec.pricePerKg)}",
+                        title = rec.productName.ifBlank { strings.secHarvest },
+                        subtitle = "$plotPrefix$dateStr • ${rec.quantityKg} ${strings.unitKg} × ${formatMoney(rec.pricePerKg)}",
                         amount = formatMoney(total),
                         isIncome = true,
                         note = rec.note
@@ -677,9 +679,9 @@ fun ReportScreen(
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
                     val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
-                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     ReportDetailRow(
-                        title = rec.workType.ifBlank { "Работа" },
+                        title = rec.workType.ifBlank { strings.secWork },
                         subtitle = "$plotPrefix$dateStr",
                         amount = formatMoney(rec.totalCost),
                         isIncome = false,
@@ -692,9 +694,9 @@ fun ReportScreen(
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
                     val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
-                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
-                    val typeLabel = runCatching { TreatmentFertilizerType.valueOf(rec.type).title }.getOrDefault("Защита")
-                    val unitLabel = runCatching { MeasurementUnit.valueOf(rec.unit).shortLabel }.getOrDefault("л")
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
+                    val typeLabel = if (rec.type == TreatmentFertilizerType.FERTILIZER.name) strings.fertilizer else strings.protection
+                    val unitLabel = if (rec.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
                     val namePart = rec.productName.ifBlank { typeLabel }
                     ReportDetailRow(
                         title = "$typeLabel: $namePart",
@@ -710,9 +712,9 @@ fun ReportScreen(
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
                     val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
-                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: "Участок"} • " else ""
+                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     ReportDetailRow(
-                        title = rec.title.ifBlank { "Расход" },
+                        title = rec.title.ifBlank { strings.secOtherExpenses },
                         subtitle = "$plotPrefix$dateStr",
                         amount = formatMoney(rec.cost),
                         isIncome = false,
@@ -735,7 +737,7 @@ fun ReportScreen(
             text = {
                 if (items.isEmpty()) {
                     Text(
-                        text = "За выбранный период записей пока нет.",
+                        text = strings.noRecordsForPeriod,
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )
@@ -793,7 +795,7 @@ fun ReportScreen(
             },
             confirmButton = {
                 TextButton(onClick = { detailCategory = null }) {
-                    Text("Закрыть", color = DarkGreen, fontWeight = FontWeight.Bold)
+                    Text(strings.close, color = DarkGreen, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -847,7 +849,7 @@ private fun ReportSubItem(
         }
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = "Показать записи",
+            contentDescription = S.showRecords,
             tint = SecondaryText
         )
     }

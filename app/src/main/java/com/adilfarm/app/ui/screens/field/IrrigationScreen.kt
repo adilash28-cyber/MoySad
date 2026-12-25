@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +87,7 @@ fun IrrigationScreen(
     onBack: () -> Unit
 ) {
     var editingRecord by remember { mutableStateOf<IrrigationRecord?>(null) }
+    val strings = S
     var showForm by remember { mutableStateOf(false) }
     var recordToDelete by remember { mutableStateOf<IrrigationRecord?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -127,15 +129,15 @@ fun IrrigationScreen(
                     contentColor = SurfaceWhite,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
+                    Icon(Icons.Default.Add, contentDescription = strings.add, modifier = Modifier.size(28.dp))
                 }
             }
         },
         bottomBar = {
             if (records.isNotEmpty()) {
                 SectionTotalCard(
-                    label = "Всего полива:",
-                    amountText = "$totalHours ч $totalRemainingMinutes мин",
+                    label = strings.totalIrrigation,
+                    amountText = "$totalHours ${strings.unitHour} $totalRemainingMinutes ${strings.unitMin}",
                     amountColor = IrrigationBlue,
                     backgroundColor = IrrigationBlue.copy(alpha = 0.08f),
                     modifier = Modifier
@@ -160,18 +162,18 @@ fun IrrigationScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = strings.back,
                         tint = DarkGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Полив",
+                        text = strings.secIrrigation,
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • Записей: ${records.size}",
+                        text = "$fieldName • ${records.size}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )
@@ -191,7 +193,7 @@ fun IrrigationScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Записей полива пока нет",
+                        text = strings.noIrrigationYet,
                         style = MaterialTheme.typography.titleMedium,
                         color = SecondaryText
                     )
@@ -234,7 +236,7 @@ fun IrrigationScreen(
                                         color = PrimaryText
                                     )
                                     Text(
-                                        text = "Длительность: ${record.durationHours} ч ${record.durationMinutes} мин",
+                                        text = "${strings.durationLabel} ${record.durationHours} ${strings.unitHour} ${record.durationMinutes} ${strings.unitMin}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = SecondaryText
                                     )
@@ -242,7 +244,7 @@ fun IrrigationScreen(
                                 IconButton(onClick = { recordToDelete = record }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Удалить",
+                                        contentDescription = strings.delete,
                                         tint = DangerRed.copy(alpha = 0.8f)
                                     )
                                 }
@@ -270,8 +272,8 @@ fun IrrigationScreen(
 
     recordToDelete?.let { record ->
         ConfirmDeleteDialog(
-            title = "Удалить запись полива?",
-            message = "Запись за ${formatEpochDay(record.dateEpochDay)} будет удалена.",
+            title = strings.deleteIrrigationTitle,
+            message = strings.deleteRecordMsg,
             onDismiss = { recordToDelete = null },
             onConfirmDelete = {
                 onDelete(record.id)
@@ -293,16 +295,17 @@ private fun IrrigationFormDialog(
     }
     var hoursText by remember { mutableStateOf(initial?.durationHours?.toString() ?: "") }
     var minutesText by remember { mutableStateOf(initial?.durationMinutes?.toString() ?: "") }
+    val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        title = { Text(if (initial == null) "Новый полив" else "Редактировать полив") },
+        title = { Text(if (initial == null) strings.newIrrigation else strings.editIrrigation) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DatePickerField(
-                    label = "Дата",
+                    label = strings.date,
                     epochDay = dateEpochDay,
                     onDateSelected = { dateEpochDay = it },
                     allowFutureDates = false
@@ -311,7 +314,7 @@ private fun IrrigationFormDialog(
                     OutlinedTextField(
                         value = hoursText,
                         onValueChange = { hoursText = it.filter { c -> c.isDigit() } },
-                        label = { Text("Часы") },
+                        label = { Text(strings.hoursLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -321,7 +324,7 @@ private fun IrrigationFormDialog(
                     OutlinedTextField(
                         value = minutesText,
                         onValueChange = { minutesText = it.filter { c -> c.isDigit() } },
-                        label = { Text("Минуты") },
+                        label = { Text(strings.minutesLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -336,7 +339,7 @@ private fun IrrigationFormDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена", color = SecondaryText)
+                Text(strings.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -345,11 +348,11 @@ private fun IrrigationFormDialog(
                     val hours = hoursText.toIntOrNull() ?: 0
                     val minutes = minutesText.toIntOrNull() ?: 0
                     if (hours == 0 && minutes == 0) {
-                        errorText = "Укажите продолжительность полива"
+                        errorText = strings.errEnterDuration
                         return@Button
                     }
                     if (minutes > 59) {
-                        errorText = "Минуты должны быть от 0 до 59"
+                        errorText = strings.errMinutesRange
                         return@Button
                     }
                     onSave(
@@ -364,7 +367,7 @@ private fun IrrigationFormDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = IrrigationBlue)
             ) {
-                Text("Сохранить")
+                Text(strings.save)
             }
         }
     )

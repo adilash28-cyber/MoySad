@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,9 +49,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adilfarm.app.R
+import com.adilfarm.app.ui.i18n.LanguageToggleRow
+import com.adilfarm.app.ui.i18n.LocalAppLanguage
+import com.adilfarm.app.ui.i18n.LocalSetAppLanguage
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.theme.CardBorder
 import com.adilfarm.app.ui.theme.DangerRed
 import com.adilfarm.app.ui.theme.DarkGreen
@@ -74,6 +80,9 @@ fun LoginScreen(
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val strings = S
+    val currentLang = LocalAppLanguage.current
+    val setLanguage = LocalSetAppLanguage.current
     var launching by remember { mutableStateOf(false) }
 
     val webClientId = remember(context) {
@@ -119,10 +128,21 @@ fun LoginScreen(
         )
 
         Scaffold(containerColor = Color.Transparent) { innerPadding ->
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+            ) {
+                LanguageToggleRow(
+                    selected = currentLang,
+                    onSelect = setLanguage,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 20.dp)
+                )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
                     .padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -185,18 +205,14 @@ fun LoginScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
-                            text = if (trialExpired) "Пробный период завершён" else "Вход в аккаунт",
+                            text = if (trialExpired) strings.trialExpiredTitle else strings.loginTitle,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = PrimaryText,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = if (trialExpired) {
-                                "7 дней пробного режима подошли к концу. Войдите через Google, чтобы сохранить все ваши данные в облако и продолжить работу."
-                            } else {
-                                "Войдите через Google, чтобы ваши участки, записи и отчёты безопасно хранились в облаке и не терялись при смене телефона."
-                            },
+                            text = if (trialExpired) strings.trialExpiredSubtitle else strings.loginSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText,
                             textAlign = TextAlign.Center
@@ -232,7 +248,7 @@ fun LoginScreen(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp),
+                                    .heightIn(min = 50.dp),
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.dp, Color(0xFFDADCE0)),
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -247,10 +263,12 @@ fun LoginScreen(
                                     GoogleGLogo(modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
-                                        text = "Войти через Google",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = strings.signInWithGoogle,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF3C4043)
+                                        color = Color(0xFF3C4043),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -260,7 +278,7 @@ fun LoginScreen(
                                     onClick = onContinueAsGuest,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp),
+                                        .heightIn(min = 50.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -273,15 +291,14 @@ fun LoginScreen(
                                         horizontalArrangement = Arrangement.Center
                                     ) {
                                         Text(
-                                            text = if (trialDaysLeft >= 7) {
-                                                "Попробовать без входа"
-                                            } else {
-                                                "Продолжить без входа"
-                                            },
-                                            fontSize = 14.sp,
+                                            text = if (trialDaysLeft >= 7) strings.tryWithoutLogin else strings.continueWithoutLogin,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = SurfaceWhite,
-                                            maxLines = 1
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Box(
@@ -291,7 +308,7 @@ fun LoginScreen(
                                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                text = "$trialDaysLeft дн.",
+                                                text = "$trialDaysLeft ${strings.daysShortSuffix}",
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = DangerRed,
@@ -304,6 +321,7 @@ fun LoginScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

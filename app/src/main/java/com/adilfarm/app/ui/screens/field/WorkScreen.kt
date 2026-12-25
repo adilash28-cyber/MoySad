@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -91,6 +92,7 @@ fun WorkScreen(
     onBack: () -> Unit
 ) {
     var editingRecord by remember { mutableStateOf<WorkRecord?>(null) }
+    val strings = S
     var showForm by remember { mutableStateOf(false) }
     var recordToDelete by remember { mutableStateOf<WorkRecord?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -130,14 +132,14 @@ fun WorkScreen(
                     contentColor = SurfaceWhite,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
+                    Icon(Icons.Default.Add, contentDescription = strings.add, modifier = Modifier.size(28.dp))
                 }
             }
         },
         bottomBar = {
             if (records.isNotEmpty()) {
                 SectionTotalCard(
-                    label = "Итого расходы:",
+                    label = strings.totalExpensesLabel,
                     amountText = formatMoney(totalCost),
                     amountColor = DangerRed,
                     backgroundColor = DangerRed.copy(alpha = 0.08f),
@@ -163,18 +165,18 @@ fun WorkScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = strings.back,
                         tint = DarkGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Работы",
+                        text = strings.secWork,
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • Записей: ${records.size}",
+                        text = "$fieldName • ${records.size}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText
                     )
@@ -194,7 +196,7 @@ fun WorkScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Записей работ пока нет",
+                        text = strings.noWorksYet,
                         style = MaterialTheme.typography.titleMedium,
                         color = SecondaryText
                     )
@@ -259,7 +261,7 @@ fun WorkScreen(
                                 IconButton(onClick = { recordToDelete = record }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Удалить",
+                                        contentDescription = strings.delete,
                                         tint = DangerRed.copy(alpha = 0.8f)
                                     )
                                 }
@@ -287,8 +289,8 @@ fun WorkScreen(
 
     recordToDelete?.let { record ->
         ConfirmDeleteDialog(
-            title = "Удалить работу?",
-            message = "Запись «${record.workType}» будет удалена.",
+            title = strings.deleteWorkTitle,
+            message = String.format(strings.deleteNamedMsgFormat, record.workType),
             onDismiss = { recordToDelete = null },
             onConfirmDelete = {
                 onDelete(record.id)
@@ -311,25 +313,26 @@ private fun WorkFormDialog(
     }
     var costText by remember { mutableStateOf(toEditableNumberString(initial?.totalCost)) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        title = { Text(if (initial == null) "Новая работа" else "Редактировать работу") },
+        title = { Text(if (initial == null) strings.newWork else strings.editWork) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = workType,
                     onValueChange = { workType = it },
-                    label = { Text("Вид работы *") },
+                    label = { Text(strings.workTypeRequired) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
                 )
                 DatePickerField(
-                    label = "Дата",
+                    label = strings.date,
                     epochDay = dateEpochDay,
                     onDateSelected = { dateEpochDay = it },
                     allowFutureDates = false
@@ -339,7 +342,7 @@ private fun WorkFormDialog(
                     onValueChange = { input ->
                         costText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
                     },
-                    label = { Text("Общая стоимость всей работы *") },
+                    label = { Text(strings.workTotalCostRequired) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     visualTransformation = ThousandsSeparatorVisualTransformation(),
                     singleLine = true,
@@ -350,7 +353,7 @@ private fun WorkFormDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Примечание (необязательно)") },
+                    label = { Text(strings.noteOptional) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
@@ -362,7 +365,7 @@ private fun WorkFormDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена", color = SecondaryText)
+                Text(strings.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -370,11 +373,11 @@ private fun WorkFormDialog(
                 onClick = {
                     val cost = parseDecimalInput(costText)
                     if (workType.isBlank()) {
-                        errorText = "Введите вид работы"
+                        errorText = strings.errEnterWorkType
                         return@Button
                     }
                     if (cost == null || cost < 0.0) {
-                        errorText = "Введите общую стоимость"
+                        errorText = strings.errEnterTotalCost
                         return@Button
                     }
                     onSave(
@@ -390,7 +393,7 @@ private fun WorkFormDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text("Сохранить")
+                Text(strings.save)
             }
         }
     )

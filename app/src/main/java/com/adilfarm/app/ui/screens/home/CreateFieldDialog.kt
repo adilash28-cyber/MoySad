@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.home
 
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,7 @@ fun CreateFieldDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
         title = {
-            Text(text = if (initial == null) "Новый участок" else "Редактировать участок")
+            Text(text = if (initial == null) S.newPlot else S.editPlot)
         },
         text = {
             Column(
@@ -55,10 +56,10 @@ fun CreateFieldDialog(
                         name = it
                         if (it.isNotBlank()) showNameError = false
                     },
-                    label = { Text("Название участка *") },
+                    label = { Text(S.plotNameRequired) },
                     isError = showNameError,
                     supportingText = if (showNameError) {
-                        { Text("Введите название участка") }
+                        { Text(S.enterPlotName) }
                     } else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -71,7 +72,7 @@ fun CreateFieldDialog(
                     onValueChange = { input ->
                         areaText = input.filter { it.isDigit() || it == '.' || it == ',' || it == ' ' }
                     },
-                    label = { Text("Площадь, га (необязательно)") },
+                    label = { Text(S.areaHaOptional) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     visualTransformation = ThousandsSeparatorVisualTransformation(),
                     singleLine = true,
@@ -85,7 +86,7 @@ fun CreateFieldDialog(
                     onValueChange = { input ->
                         treeCountText = input.filter { it.isDigit() }
                     },
-                    label = { Text("Количество деревьев (необязательно)") },
+                    label = { Text(S.treeCountOptional) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     visualTransformation = ThousandsSeparatorVisualTransformation(),
                     singleLine = true,
@@ -97,7 +98,7 @@ fun CreateFieldDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Отмена", color = SecondaryText)
+                Text(text = S.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -113,7 +114,7 @@ fun CreateFieldDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text(if (initial == null) "Создать" else "Сохранить")
+                Text(if (initial == null) S.create else S.save)
             }
         }
     )

@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -90,6 +91,7 @@ fun OtherExpensesScreen(
     onBack: () -> Unit
 ) {
     var editingRecord by remember { mutableStateOf<OtherExpenseRecord?>(null) }
+    val strings = S
     var showForm by remember { mutableStateOf(false) }
     var recordToDelete by remember { mutableStateOf<OtherExpenseRecord?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -127,13 +129,13 @@ fun OtherExpensesScreen(
                 contentColor = SurfaceWhite,
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
+                Icon(Icons.Default.Add, contentDescription = strings.add, modifier = Modifier.size(28.dp))
             }
         },
         bottomBar = {
             if (records.isNotEmpty()) {
                 SectionTotalCard(
-                    label = "Итого расходы:",
+                    label = strings.totalExpensesLabel,
                     amountText = formatMoney(totalCost),
                     amountColor = DangerRed,
                     backgroundColor = DangerRed.copy(alpha = 0.08f),
@@ -159,13 +161,13 @@ fun OtherExpensesScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = strings.back,
                         tint = DarkGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Прочие расходы",
+                        text = strings.secOtherExpenses,
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkGreen
                     )
@@ -190,7 +192,7 @@ fun OtherExpensesScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Записей прочих расходов пока нет",
+                        text = strings.noOtherExpensesYet,
                         style = MaterialTheme.typography.titleMedium,
                         color = SecondaryText
                     )
@@ -255,7 +257,7 @@ fun OtherExpensesScreen(
                                 IconButton(onClick = { recordToDelete = record }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Удалить",
+                                        contentDescription = strings.delete,
                                         tint = DangerRed.copy(alpha = 0.8f)
                                     )
                                 }
@@ -283,8 +285,8 @@ fun OtherExpensesScreen(
 
     recordToDelete?.let { record ->
         ConfirmDeleteDialog(
-            title = "Удалить расход?",
-            message = "Запись «${record.title}» будет удалена.",
+            title = strings.deleteExpenseTitle,
+            message = String.format(strings.deleteNamedMsgFormat, record.title),
             onDismiss = { recordToDelete = null },
             onConfirmDelete = {
                 onDelete(record.id)
@@ -307,25 +309,26 @@ private fun OtherExpenseFormDialog(
     }
     var costText by remember { mutableStateOf(toEditableNumberString(initial?.cost)) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        title = { Text(if (initial == null) "Новый расход" else "Редактировать расход") },
+        title = { Text(if (initial == null) strings.newExpense else strings.editExpense) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Название покупки *") },
+                    label = { Text(strings.purchaseNameRequired) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
                 )
                 DatePickerField(
-                    label = "Дата",
+                    label = strings.date,
                     epochDay = dateEpochDay,
                     onDateSelected = { dateEpochDay = it },
                     allowFutureDates = false
@@ -335,7 +338,7 @@ private fun OtherExpenseFormDialog(
                     onValueChange = { input ->
                         costText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
                     },
-                    label = { Text("Стоимость *") },
+                    label = { Text(strings.costRequired) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     visualTransformation = ThousandsSeparatorVisualTransformation(),
                     singleLine = true,
@@ -346,7 +349,7 @@ private fun OtherExpenseFormDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Примечание (необязательно)") },
+                    label = { Text(strings.noteOptional) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
@@ -358,7 +361,7 @@ private fun OtherExpenseFormDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена", color = SecondaryText)
+                Text(strings.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -366,11 +369,11 @@ private fun OtherExpenseFormDialog(
                 onClick = {
                     val cost = parseDecimalInput(costText)
                     if (title.isBlank()) {
-                        errorText = "Введите название покупки"
+                        errorText = strings.errEnterPurchaseName
                         return@Button
                     }
                     if (cost == null || cost < 0.0) {
-                        errorText = "Введите стоимость"
+                        errorText = strings.errEnterCost
                         return@Button
                     }
                     onSave(
@@ -386,7 +389,7 @@ private fun OtherExpenseFormDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text("Сохранить")
+                Text(strings.save)
             }
         }
     )

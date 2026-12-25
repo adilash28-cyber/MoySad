@@ -1,5 +1,16 @@
 package com.adilfarm.app.ui.screens.home
 
+import com.adilfarm.app.ui.i18n.S
+import com.adilfarm.app.ui.i18n.LocalSetAppLanguage
+import com.adilfarm.app.ui.i18n.LocalAppLanguage
+import com.adilfarm.app.ui.i18n.LanguageToggleRow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.Email
+import android.widget.Toast
+import android.net.Uri
+import android.content.Intent
+import android.content.Context
+import android.content.ActivityNotFoundException
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -102,6 +113,10 @@ fun HomeScreen(
     var fieldToEdit by remember { mutableStateOf<Field?>(null) }
     var fieldToDelete by remember { mutableStateOf<Field?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val strings = S
+    val currentLang = LocalAppLanguage.current
+    val setLanguage = LocalSetAppLanguage.current
     var confirmDeleteAccount by remember { mutableStateOf(false) }
     var activeFieldId by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -220,12 +235,14 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .clip(RoundedCornerShape(50))
                             .background(SurfaceWhite)
                             .border(
@@ -237,28 +254,30 @@ fun HomeScreen(
                                 activeFieldId = null
                                 onOpenGlobalReport()
                             }
-                            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                            .padding(start = 5.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_section_report),
-                            contentDescription = "Общий отчёт",
+                            contentDescription = strings.globalReport,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "Отчёт",
-                            fontSize = 13.sp,
+                            text = strings.secReport,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = DarkGreen,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .clip(RoundedCornerShape(50))
                             .background(SurfaceWhite)
                             .border(
@@ -270,26 +289,28 @@ fun HomeScreen(
                                 activeFieldId = null
                                 onOpenGlobalPlanner()
                             }
-                            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                            .padding(start = 5.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_section_planner),
-                            contentDescription = "Общий планировщик",
+                            contentDescription = strings.globalPlanner,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "Планировщик",
-                            fontSize = 13.sp,
+                            text = strings.secPlanner,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = DarkGreen,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -308,7 +329,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.AccountCircle,
-                        contentDescription = "Аккаунт",
+                        contentDescription = strings.accountTitle,
                         tint = DarkGreen,
                         modifier = Modifier.size(24.dp)
                     )
@@ -335,13 +356,13 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "Участков пока нет",
+                            text = strings.noPlotsYet,
                             style = MaterialTheme.typography.titleMedium,
                             color = PrimaryText
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Нажмите «+» внизу, чтобы создать участок",
+                            text = strings.tapPlusToCreatePlot,
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText
                         )
@@ -416,8 +437,8 @@ fun HomeScreen(
 
     fieldToDelete?.let { field ->
         ConfirmDeleteDialog(
-            title = "Удалить участок?",
-            message = "Участок «${field.name}» и все его записи будут удалены.",
+            title = strings.deletePlotTitle,
+            message = String.format(strings.deletePlotMsgFormat, field.name),
             onDismiss = { fieldToDelete = null },
             onConfirmDelete = {
                 onDeleteField(field.id)
@@ -430,12 +451,12 @@ fun HomeScreen(
             AlertDialog(
                 onDismissRequest = { showAccountDialog = false },
                 shape = RoundedCornerShape(20.dp),
-                title = { Text("Пробный режим") },
+                title = { Text(strings.trialModeTitle) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Осталось дней: ",
+                                text = strings.daysLeftLabel,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = PrimaryText
@@ -448,15 +469,43 @@ fun HomeScreen(
                             )
                         }
                         Text(
-                            text = "Сейчас ваши данные сохраняются на телефоне. Войдите через Google, чтобы сохранить всё в облако без потерь.",
+                            text = strings.trialInfoDialog,
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryText
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = strings.languageLabel + ":",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SecondaryText
+                            )
+                            LanguageToggleRow(
+                                selected = currentLang,
+                                onSelect = setLanguage
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { openDeveloperEmail(context, strings.contactDeveloper, strings.developerEmailToast) },
+                            contentPadding = PaddingValues(horizontal = 0.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Email,
+                                contentDescription = null,
+                                tint = DarkGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.contactDeveloper, color = DarkGreen)
+                        }
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAccountDialog = false }) {
-                        Text("Закрыть", color = SecondaryText)
+                        Text(strings.close, color = SecondaryText)
                     }
                 },
                 confirmButton = {
@@ -466,7 +515,7 @@ fun HomeScreen(
                             onOpenLogin()
                         }
                     ) {
-                        Text("Войти через Google", color = DarkGreen, fontWeight = FontWeight.Bold)
+                        Text(strings.signInWithGoogle, color = DarkGreen, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             )
@@ -474,34 +523,62 @@ fun HomeScreen(
             AlertDialog(
                 onDismissRequest = { showAccountDialog = false },
                 shape = RoundedCornerShape(20.dp),
-                title = { Text("Аккаунт") },
+                title = { Text(strings.accountTitle) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = uiState.userEmail ?: "Google-аккаунт",
+                            text = uiState.userEmail ?: strings.googleAccountFallback,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = PrimaryText
                         )
                         Text(
-                            text = if (uiState.isCloudConnected) "Облако Firebase подключено." else "Ожидание подключения к облаку.",
+                            text = if (uiState.isCloudConnected) strings.cloudConnected else strings.cloudWaiting,
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryText
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = strings.languageLabel + ":",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SecondaryText
+                            )
+                            LanguageToggleRow(
+                                selected = currentLang,
+                                onSelect = setLanguage
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { openDeveloperEmail(context, strings.contactDeveloper, strings.developerEmailToast) },
+                            contentPadding = PaddingValues(horizontal = 0.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Email,
+                                contentDescription = null,
+                                tint = DarkGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.contactDeveloper, color = DarkGreen)
+                        }
                         TextButton(
                             onClick = {
                                 showAccountDialog = false
                                 confirmDeleteAccount = true
-                            }
+                            },
+                            contentPadding = PaddingValues(horizontal = 0.dp)
                         ) {
-                            Text("Удалить аккаунт и данные", color = DangerRed)
+                            Text(strings.deleteAccountAndData, color = DangerRed)
                         }
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAccountDialog = false }) {
-                        Text("Закрыть", color = SecondaryText)
+                        Text(strings.close, color = SecondaryText)
                     }
                 },
                 confirmButton = {
@@ -511,7 +588,7 @@ fun HomeScreen(
                             onSignOut()
                         }
                     ) {
-                        Text("Выйти", color = DarkGreen, fontWeight = FontWeight.Bold)
+                        Text(strings.signOut, color = DarkGreen, fontWeight = FontWeight.Bold)
                     }
                 }
             )
@@ -520,8 +597,8 @@ fun HomeScreen(
 
     if (confirmDeleteAccount) {
         ConfirmDeleteDialog(
-            title = "Удалить аккаунт?",
-            message = "Ваш аккаунт и все данные в облаке будут удалены без возможности восстановления.",
+            title = strings.deleteAccountTitle,
+            message = strings.deleteAccountMsg,
             onDismiss = { confirmDeleteAccount = false },
             onConfirmDelete = {
                 confirmDeleteAccount = false
@@ -593,8 +670,8 @@ private fun FieldGridCard(
                     )
 
                     val details = buildList {
-                        field.areaHectares?.let { add("${formatNumber(it)} га") }
-                        field.treeCount?.let { add("${formatInt(it)} дер.") }
+                        field.areaHectares?.let { add("${formatNumber(it)} ${strings.unitHa}") }
+                        field.treeCount?.let { add("${formatInt(it)} ${strings.unitTrees}") }
                     }.joinToString(" • ")
 
                     if (details.isNotEmpty()) {
@@ -647,5 +724,17 @@ private fun FieldGridCard(
                 }
             }
         }
+    }
+}
+
+private fun openDeveloperEmail(context: Context, chooserTitle: String, fallbackToast: String) {
+    val intent = Intent(Intent.ACTION_SENDTO).apply {
+        data = Uri.parse("mailto:ADILFARM@proton.me")
+        putExtra(Intent.EXTRA_SUBJECT, "ADIL FARM — $chooserTitle")
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, chooserTitle))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, fallbackToast, Toast.LENGTH_LONG).show()
     }
 }

@@ -1,5 +1,7 @@
 package com.adilfarm.app.ui.screens.field
 
+import androidx.compose.ui.text.style.TextOverflow
+import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -82,7 +84,7 @@ fun FieldDetailScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Назад к списку участков",
+                        contentDescription = S.backToPlots,
                         tint = DarkGreen
                     )
                 }
@@ -102,7 +104,7 @@ fun FieldDetailScreen(
                                 color = DarkGreen
                             )
                             Text(
-                                text = "Нажмите, чтобы сменить участок",
+                                text = S.tapToChangePlot,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = SecondaryText
                             )
@@ -110,7 +112,7 @@ fun FieldDetailScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
                             imageVector = Icons.Outlined.ExpandMore,
-                            contentDescription = "Список участков",
+                            contentDescription = S.plotsList,
                             tint = PrimaryGreen
                         )
                     }
@@ -195,7 +197,7 @@ private fun SectionCard(
         ) {
             Image(
                 painter = painterResource(id = iconRes),
-                contentDescription = section.title,
+                contentDescription = S.sectionTitle(section),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(54.dp)
@@ -205,8 +207,10 @@ private fun SectionCard(
             Spacer(modifier = Modifier.width(14.dp))
 
             Text(
-                text = section.title,
+                text = S.sectionTitle(section),
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.Medium,
                 color = PrimaryText,
                 modifier = Modifier.weight(1f)
@@ -214,7 +218,7 @@ private fun SectionCard(
 
             Icon(
                 imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = "Открыть раздел",
+                contentDescription = S.openSection,
                 tint = SecondaryText
             )
         }

@@ -10,11 +10,13 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.adilfarm.app.MainActivity
 import com.adilfarm.app.R
+import com.adilfarm.app.ui.i18n.LanguageManager
 
 class TaskReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
-        val title = intent.getStringExtra(EXTRA_TITLE) ?: "Задача в планировщике"
+        val strings = LanguageManager.getStrings(context)
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: strings.secPlanner
         val plotName = intent.getStringExtra(EXTRA_PLOT_NAME).orEmpty()
         val note = intent.getStringExtra(EXTRA_NOTE).orEmpty()
 
@@ -32,13 +34,13 @@ class TaskReminderReceiver : BroadcastReceiver() {
 
         val bodyText = buildString {
             if (plotName.isNotBlank()) append("$plotName • ")
-            append("Завтра: $title")
+            append("${strings.notificationTomorrowPrefix} $title")
             if (note.isNotBlank()) append(" — $note")
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Напоминание ADIL FARM")
+            .setContentTitle(strings.notificationTitle)
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -63,7 +65,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
                 if (manager.getNotificationChannel(CHANNEL_ID) == null) {
                     val channel = NotificationChannel(
                         CHANNEL_ID,
-                        "Напоминания планировщика",
+                        LanguageManager.getStrings(context).notificationChannelName,
                         NotificationManager.IMPORTANCE_DEFAULT
                     ).apply {
                         description = "Уведомления о задачах за 1 день до выполнения"
