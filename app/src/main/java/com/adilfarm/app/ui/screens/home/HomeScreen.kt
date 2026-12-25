@@ -3,6 +3,7 @@ package com.adilfarm.app.ui.screens.home
 import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.i18n.LocalSetAppLanguage
 import com.adilfarm.app.ui.i18n.LocalAppLanguage
+import com.adilfarm.app.ui.components.formatLocalDate
 import com.adilfarm.app.ui.i18n.LanguageToggleRow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.outlined.Email
@@ -121,9 +122,8 @@ fun HomeScreen(
     var activeFieldId by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val formattedDate = remember {
-        val formatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru", "RU"))
-        LocalDate.now().format(formatter)
+    val formattedDate = remember(currentLang) {
+        formatLocalDate(LocalDate.now(), currentLang)
     }
 
     LaunchedEffect(uiState.errorMessage) {

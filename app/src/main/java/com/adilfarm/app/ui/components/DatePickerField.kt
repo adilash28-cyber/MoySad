@@ -47,6 +47,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import com.adilfarm.app.ui.i18n.AppLanguage
+import com.adilfarm.app.ui.i18n.LocalAppLanguage
 import java.util.Locale
 
 private val ruDateFormatter: DateTimeFormatter =
@@ -57,8 +59,23 @@ private val commaSymbols = DecimalFormatSymbols(Locale.US).apply {
     decimalSeparator = '.'
 }
 
+private val hyMonthsGenitive = listOf(
+    "հունվարի", "փետրվարի", "մարտի", "ապրիլի", "մայիսի", "հունիսի",
+    "հուլիսի", "օգոստոսի", "սեպտեմբերի", "հոկտեմբերի", "նոյեմբերի", "դեկտեմբերի"
+)
+
+fun formatLocalDate(date: LocalDate, language: AppLanguage): String {
+    return if (language == AppLanguage.HY) {
+        "${date.dayOfMonth} ${hyMonthsGenitive[date.monthValue - 1]} ${date.year}"
+    } else {
+        date.format(ruDateFormatter)
+    }
+}
+
+@Composable
 fun formatEpochDay(epochDay: Long): String {
-    return LocalDate.ofEpochDay(epochDay).format(ruDateFormatter)
+    val lang = LocalAppLanguage.current
+    return formatLocalDate(LocalDate.ofEpochDay(epochDay), lang)
 }
 
 /**

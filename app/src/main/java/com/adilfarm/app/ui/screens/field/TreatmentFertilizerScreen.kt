@@ -4,6 +4,8 @@ import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -195,17 +197,29 @@ fun TreatmentFertilizerScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 FilterChip(
                     selected = selectedFilter == null,
                     onClick = { selectedFilter = null },
-                    label = { Text(strings.all) }
+                    label = { Text(strings.all, maxLines = 1, softWrap = false, fontSize = 13.sp) }
                 )
                 TreatmentFertilizerType.entries.forEach { type ->
                     FilterChip(
                         selected = selectedFilter == type,
                         onClick = { selectedFilter = type },
-                        label = { Text(if (type == TreatmentFertilizerType.FERTILIZER) strings.fertilizer else strings.protection) }
+                        label = {
+                            Text(
+                                text = if (type == TreatmentFertilizerType.FERTILIZER) strings.fertilizer else strings.protection,
+                                maxLines = 1,
+                                softWrap = false,
+                                fontSize = 13.sp
+                            )
+                        }
                     )
                 }
             }

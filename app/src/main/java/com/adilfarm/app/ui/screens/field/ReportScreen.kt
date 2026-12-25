@@ -1,5 +1,8 @@
 package com.adilfarm.app.ui.screens.field
 
+import com.adilfarm.app.ui.components.formatLocalDate
+import com.adilfarm.app.ui.i18n.AppLanguage
+import com.adilfarm.app.ui.i18n.LocalAppLanguage
 import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -101,12 +104,14 @@ fun ReportScreen(
         )
     }
 
+    val currentLang = LocalAppLanguage.current
     val today = LocalDate.now()
-    val dateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru", "RU"))
+    val jan1 = formatLocalDate(LocalDate.of(selectedYear, 1, 1), currentLang)
+    val dec31 = formatLocalDate(LocalDate.of(selectedYear, 12, 31), currentLang)
     val periodText = if (selectedYear == today.year) {
-        "1 января $selectedYear — ${today.format(dateFmt)}"
+        "$jan1 — ${formatLocalDate(today, currentLang)}"
     } else {
-        "1 января $selectedYear — 31 декабря $selectedYear"
+        "$jan1 — $dec31"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -577,7 +582,7 @@ fun ReportScreen(
                                 color = PrimaryText
                             )
                             filteredIrrigation.forEach { rec ->
-                                val recDate = LocalDate.ofEpochDay(rec.dateEpochDay).format(dateFmt)
+                                val recDate = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                                 val plotName = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -648,8 +653,7 @@ fun ReportScreen(
         val endEpoch = if (selectedYear == today.year) today.toEpochDay() else LocalDate.of(selectedYear, 12, 31).toEpochDay()
         val showPlotName = selectedFieldId == null
         val fieldNameById = uiState.fields.associate { it.id to it.name }
-        val shortDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru", "RU"))
-
+        
         val dialogTitle = when (openCategory) {
             ReportDetailCategory.HARVEST -> "${strings.harvestSalesRow} ($selectedYear)"
             ReportDetailCategory.WORKS -> "${strings.secWork} ($selectedYear)"
@@ -662,7 +666,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.saleDateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.saleDateEpochDay }
                 .map { rec ->
-                    val dateStr = LocalDate.ofEpochDay(rec.saleDateEpochDay).format(shortDateFmt)
+                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.saleDateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     val total = rec.quantityKg * rec.pricePerKg
                     ReportDetailRow(
@@ -678,7 +682,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
-                    val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
+                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     ReportDetailRow(
                         title = rec.workType.ifBlank { strings.secWork },
@@ -693,7 +697,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
-                    val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
+                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     val typeLabel = if (rec.type == TreatmentFertilizerType.FERTILIZER.name) strings.fertilizer else strings.protection
                     val unitLabel = if (rec.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
@@ -711,7 +715,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
-                    val dateStr = LocalDate.ofEpochDay(rec.dateEpochDay).format(shortDateFmt)
+                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     ReportDetailRow(
                         title = rec.title.ifBlank { strings.secOtherExpenses },
