@@ -670,8 +670,8 @@ private fun FieldGridCard(
                     )
 
                     val details = buildList {
-                        field.areaHectares?.let { add("${formatNumber(it)} ${strings.unitHa}") }
-                        field.treeCount?.let { add("${formatInt(it)} ${strings.unitTrees}") }
+                        field.areaHectares?.let { add("${formatNumber(it)} ${S.unitHa}") }
+                        field.treeCount?.let { add("${formatInt(it)} ${S.unitTrees}") }
                     }.joinToString(" • ")
 
                     if (details.isNotEmpty()) {
