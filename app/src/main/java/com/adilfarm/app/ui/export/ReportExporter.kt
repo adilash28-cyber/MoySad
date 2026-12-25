@@ -261,10 +261,6 @@ object ReportExporter {
 
     private val ruLocale = Locale("ru", "RU")
     private val dateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy", ruLocale)
-    private val monthNames = listOf(
-        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
-    )
 
     private data class ExportData(
         val year: Int,
@@ -527,7 +523,7 @@ object ReportExporter {
             val numS = if (alt) 6 else 5
             rows.add(
                 listOf(
-                    XCell.Str(monthNames[m - 1], txtS),
+                    XCell.Str(data.t.months[m - 1], txtS),
                     XCell.Str(formatDuration(irrMin), txtS),
                     XCell.Num(irrMin.toDouble(), numS),
                     XCell.Num(workSum, numS),
