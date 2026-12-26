@@ -386,7 +386,7 @@ fun HomeScreen(
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(76.dp)
+                                .size(96.dp)
                                 .clip(RoundedCornerShape(20.dp))
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -723,7 +723,7 @@ private fun FieldGridCard(
                         .fillMaxWidth()
                         .weight(1f)
                         .background(SurfaceWhite)
-                        .padding(8.dp)
+                        .padding(2.dp)
                 )
 
                 Column(

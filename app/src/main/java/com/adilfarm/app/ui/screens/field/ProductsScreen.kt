@@ -260,7 +260,7 @@ private fun ProductRecordCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(true) }
     val firstItem = record.items.firstOrNull()
     val hasMultiple = record.items.size > 1
     val titleText = if (hasMultiple) {

@@ -222,9 +222,9 @@ fun ReportScreen(
             if (isGlobalReport) {
                 var expanded by remember { mutableStateOf(false) }
                 val selectedLabel = if (selectedFieldId == null) {
-                    strings.allPlots
+                    strings.all
                 } else {
-                    uiState.fields.firstOrNull { it.id == selectedFieldId }?.name ?: strings.allPlots
+                    uiState.fields.firstOrNull { it.id == selectedFieldId }?.name ?: strings.all
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -265,7 +265,7 @@ fun ReportScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    text = strings.allPlots,
+                                    text = strings.all,
                                     fontWeight = if (selectedFieldId == null) FontWeight.Bold else FontWeight.Normal,
                                     color = if (selectedFieldId == null) DarkGreen else com.adilfarm.app.ui.theme.PrimaryText
                                 )
@@ -310,51 +310,60 @@ fun ReportScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // Переключатель вкладок: Финансы / Полив (в стиле Защита и удобрения)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val finSelected = selectedTab == 0
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (finSelected) DarkGreen else SurfaceWhite)
-                        .border(1.dp, if (finSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
-                        .clickable { selectedTab = 0 }
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+            val isSelectedFarm = selectedFieldId?.let { id ->
+                uiState.fields.firstOrNull { it.id == id }?.isCattle == true
+            } ?: false
+            if (isSelectedFarm && selectedTab == 1) {
+                selectedTab = 0
+            }
+
+            // Переключатель вкладок: Финансы / Полив (скрыт для Фермы)
+            if (!isSelectedFarm) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = strings.tabFinance,
-                        color = if (finSelected) SurfaceWhite else DarkGreen,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                val irrSelected = selectedTab == 1
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (irrSelected) DarkGreen else SurfaceWhite)
-                        .border(1.dp, if (irrSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
-                        .clickable { selectedTab = 1 }
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Text(
-                        text = strings.secIrrigation,
-                        color = if (irrSelected) SurfaceWhite else DarkGreen,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    val finSelected = selectedTab == 0
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (finSelected) DarkGreen else SurfaceWhite)
+                            .border(1.dp, if (finSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
+                            .clickable { selectedTab = 0 }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = strings.tabFinance,
+                            color = if (finSelected) SurfaceWhite else DarkGreen,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    val irrSelected = selectedTab == 1
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (irrSelected) DarkGreen else SurfaceWhite)
+                            .border(1.dp, if (irrSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
+                            .clickable { selectedTab = 1 }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = strings.secIrrigation,
+                            color = if (irrSelected) SurfaceWhite else DarkGreen,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
@@ -842,16 +851,26 @@ fun ReportScreen(
                     } else {
                         first?.feedName.orEmpty()
                     }
-                    val breakdown = rec.items.map { item ->
-                        val u = when (FeedUnit.fromNameOrDefault(item.unit)) {
+                    val breakdown = if (rec.items.size > 1) {
+                        rec.items.map { item ->
+                            val u = when (FeedUnit.fromNameOrDefault(item.unit)) {
+                                FeedUnit.KG -> strings.unitKg
+                                FeedUnit.BALE -> strings.unitBale
+                                FeedUnit.BAG -> strings.unitBag
+                            }
+                            "${item.feedName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})" to formatMoney(item.totalAmount)
+                        }
+                    } else emptyList()
+                    val singleInfo = if (rec.items.size == 1 && first != null) {
+                        val u = when (FeedUnit.fromNameOrDefault(first.unit)) {
                             FeedUnit.KG -> strings.unitKg
                             FeedUnit.BALE -> strings.unitBale
                             FeedUnit.BAG -> strings.unitBag
                         }
-                        "${item.feedName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})" to formatMoney(item.totalAmount)
-                    }
+                        "${formatNumber(first.quantity)} $u × ${formatNumber(first.pricePerUnit)}"
+                    } else ""
                     val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
-                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), singleInfo, fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
                     ReportDetailRow(
                         title = title,
                         subtitle = sub,
@@ -872,9 +891,9 @@ fun ReportScreen(
                     } else {
                         first?.productName.orEmpty()
                     }
-                    val breakdown = rec.items.map { item ->
-                        item.productName to formatMoney(item.cost)
-                    }
+                    val breakdown = if (rec.items.size > 1) {
+                        rec.items.map { item -> item.productName to formatMoney(item.cost) }
+                    } else emptyList()
                     val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
                     val sub = listOf(formatEpochDayShort(rec.dateEpochDay), fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
                     ReportDetailRow(
@@ -897,17 +916,28 @@ fun ReportScreen(
                     } else {
                         first?.productName.orEmpty()
                     }
-                    val breakdown = rec.items.map { item ->
-                        val u = when (ProductUnit.fromNameOrDefault(item.unit)) {
+                    val breakdown = if (rec.items.size > 1) {
+                        rec.items.map { item ->
+                            val u = when (ProductUnit.fromNameOrDefault(item.unit)) {
+                                ProductUnit.KG -> strings.unitKg
+                                ProductUnit.L -> strings.unitL
+                                ProductUnit.PCS -> strings.unitPcs
+                                ProductUnit.FRAME -> strings.unitFrame
+                            }
+                            "${item.productName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})" to formatMoney(item.totalAmount)
+                        }
+                    } else emptyList()
+                    val singleInfo = if (rec.items.size == 1 && first != null) {
+                        val u = when (ProductUnit.fromNameOrDefault(first.unit)) {
                             ProductUnit.KG -> strings.unitKg
                             ProductUnit.L -> strings.unitL
                             ProductUnit.PCS -> strings.unitPcs
                             ProductUnit.FRAME -> strings.unitFrame
                         }
-                        "${item.productName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})" to formatMoney(item.totalAmount)
-                    }
+                        "${formatNumber(first.quantity)} $u × ${formatNumber(first.pricePerUnit)}"
+                    } else ""
                     val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
-                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), singleInfo, fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
                     ReportDetailRow(
                         title = title,
                         subtitle = sub,
