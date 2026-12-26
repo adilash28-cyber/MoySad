@@ -155,13 +155,19 @@ data class ReportSummary(
     val harvestIncome: Double = 0.0,
     val workExpenses: Double = 0.0,
     val treatmentFertilizerExpenses: Double = 0.0,
-    val otherExpenses: Double = 0.0
+    val otherExpenses: Double = 0.0,
+    val productsIncome: Double = 0.0,
+    val feedExpenses: Double = 0.0,
+    val vetExpenses: Double = 0.0
 ) {
+    val totalIncome: Double
+        get() = harvestIncome + productsIncome
+
     val totalExpenses: Double
-        get() = workExpenses + treatmentFertilizerExpenses + otherExpenses
+        get() = workExpenses + treatmentFertilizerExpenses + otherExpenses + feedExpenses + vetExpenses
 
     val netResult: Double
-        get() = harvestIncome - totalExpenses
+        get() = totalIncome - totalExpenses
 }
 
 /**

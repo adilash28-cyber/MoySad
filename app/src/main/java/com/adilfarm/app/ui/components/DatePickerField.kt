@@ -70,8 +70,8 @@ private val ruMonthsShort = listOf(
 )
 
 private val hyMonthsShort = listOf(
-    "Հունվ", "Փետ", "Մար", "Ապր", "Մայ", "Հուն",
-    "Հուլ", "Օգո", "Սեպ", "Հոկ", "Նոյ", "Դեկ"
+    "Հունվ․", "Փետր․", "Մարտ", "Ապրիլ", "Մայիս", "Հուն",
+    "Հուլ", "Օգոս", "Սեպ", "Հոկ", "Նոյ", "Դեկ"
 )
 
 fun formatLocalDate(date: LocalDate, language: AppLanguage): String {

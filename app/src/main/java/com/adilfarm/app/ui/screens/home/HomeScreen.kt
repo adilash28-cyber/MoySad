@@ -83,6 +83,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.adilfarm.app.R
+import com.adilfarm.app.domain.model.FarmType
 import com.adilfarm.app.domain.model.Field
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
 import com.adilfarm.app.ui.components.formatInt
@@ -104,7 +105,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     uiState: GardenUiState,
-    onCreateField: (name: String, areaHectares: Double?, treeCount: Int?) -> Unit,
+    onCreateField: (name: String, areaHectares: Double?, treeCount: Int?, farmType: FarmType) -> Unit,
     onUpdateField: (fieldId: String, name: String, areaHectares: Double?, treeCount: Int?) -> Unit,
     onDeleteField: (String) -> Unit,
     onOpenField: (String) -> Unit,
@@ -116,6 +117,7 @@ fun HomeScreen(
     onClearError: () -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var selectedNewFarmType by remember { mutableStateOf<FarmType?>(null) }
     var fieldToEdit by remember { mutableStateOf<Field?>(null) }
     var fieldToDelete by remember { mutableStateOf<Field?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
@@ -154,6 +156,7 @@ fun HomeScreen(
                 FloatingActionButton(
                     onClick = {
                         activeFieldId = null
+                        selectedNewFarmType = null
                         showCreateDialog = true
                     },
                     shape = CircleShape,
@@ -441,24 +444,39 @@ fun HomeScreen(
     }
 
     if (showCreateDialog) {
-        val existingNames = uiState.fields.map { it.name.trim().lowercase() }.toSet()
-        var nextNumber = 1
-        while (existingNames.contains("участок $nextNumber")) {
-            nextNumber++
-        }
-        CreateFieldDialog(
-            defaultName = "Участок $nextNumber",
-            onDismiss = { showCreateDialog = false },
-            onSave = { name, area, trees ->
-                onCreateField(name, area, trees)
-                showCreateDialog = false
+        val chosenType = selectedNewFarmType
+        if (chosenType == null) {
+            FarmTypeChooserDialog(
+                onDismiss = { showCreateDialog = false },
+                onSelectType = { type -> selectedNewFarmType = type }
+            )
+        } else {
+            val existingNames = uiState.fields.map { it.name.trim().lowercase() }.toSet()
+            val prefix = if (chosenType == FarmType.CATTLE) "Ферма" else "Участок"
+            var nextNumber = 1
+            while (existingNames.contains("${prefix.lowercase()} $nextNumber")) {
+                nextNumber++
             }
-        )
+            CreateFieldDialog(
+                farmType = chosenType,
+                defaultName = "$prefix $nextNumber",
+                onDismiss = {
+                    showCreateDialog = false
+                    selectedNewFarmType = null
+                },
+                onSave = { name, area, trees ->
+                    onCreateField(name, area, trees, chosenType)
+                    showCreateDialog = false
+                    selectedNewFarmType = null
+                }
+            )
+        }
     }
 
     fieldToEdit?.let { field ->
         CreateFieldDialog(
             initial = field,
+            farmType = field.resolvedFarmType,
             onDismiss = { fieldToEdit = null },
             onSave = { name, area, trees ->
                 onUpdateField(field.id, name, area, trees)
@@ -698,12 +716,14 @@ private fun FieldGridCard(
             // Картинка сада до самой белой полоски + подпись (до 2 строк для длинных названий)
             Column(modifier = Modifier.fillMaxSize()) {
                 Image(
-                    painter = painterResource(id = R.drawable.ic_plot),
+                    painter = painterResource(id = if (field.isCattle) R.drawable.ic_farm else R.drawable.ic_plot),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .background(SurfaceWhite)
+                        .padding(8.dp)
                 )
 
                 Column(

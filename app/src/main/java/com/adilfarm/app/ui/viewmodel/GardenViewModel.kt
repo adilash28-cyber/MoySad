@@ -8,7 +8,11 @@ import com.adilfarm.app.data.local.LocalGardenSnapshot
 import com.adilfarm.app.data.local.LocalGardenStorage
 import com.adilfarm.app.data.repository.AuthRepository
 import com.adilfarm.app.data.repository.GardenRepository
+import com.adilfarm.app.domain.model.FarmType
+import com.adilfarm.app.domain.model.FeedRecord
 import com.adilfarm.app.domain.model.Field
+import com.adilfarm.app.domain.model.ProductRecord
+import com.adilfarm.app.domain.model.VetRecord
 import com.adilfarm.app.domain.model.HarvestSaleRecord
 import com.adilfarm.app.domain.model.effectiveItems
 import com.adilfarm.app.domain.model.IrrigationRecord
@@ -36,6 +40,9 @@ data class GardenUiState(
     val otherExpenseRecords: List<OtherExpenseRecord> = emptyList(),
     val harvestRecords: List<HarvestSaleRecord> = emptyList(),
     val plannerTasks: List<PlannerTask> = emptyList(),
+    val feedRecords: List<FeedRecord> = emptyList(),
+    val vetRecords: List<VetRecord> = emptyList(),
+    val productRecords: List<ProductRecord> = emptyList(),
     val selectedFieldId: String? = null,
     val isLoading: Boolean = false,
     val isAuthLoading: Boolean = false,
@@ -69,6 +76,15 @@ data class GardenUiState(
     fun tasksForField(fieldId: String): List<PlannerTask> =
         plannerTasks.filter { it.fieldId == fieldId || it.fieldId == null }
 
+    fun feedForField(fieldId: String): List<FeedRecord> =
+        feedRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
+
+    fun vetForField(fieldId: String): List<VetRecord> =
+        vetRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
+
+    fun productsForField(fieldId: String): List<ProductRecord> =
+        productRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
+
     fun totalWorkCost(fieldId: String): Double =
         worksForField(fieldId)
             .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.totalCost)) }
@@ -96,6 +112,9 @@ data class GardenUiState(
         treatmentRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         otherExpenseRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         harvestRecords.forEach { years.add(LocalDate.ofEpochDay(it.saleDateEpochDay).year) }
+        feedRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
+        vetRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
+        productRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         return years.sortedDescending()
     }
 
@@ -131,13 +150,43 @@ data class GardenUiState(
             .fold(BigDecimal.ZERO) { acc, item -> acc.add(BigDecimal.valueOf(item.cost)) }
             .toDouble()
 
+        val feedExpenses = feedRecords
+            .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+            .fold(BigDecimal.ZERO) { acc, rec ->
+                rec.items.fold(acc) { inner, itItem ->
+                    inner.add(BigDecimal.valueOf(itItem.quantity).multiply(BigDecimal.valueOf(itItem.pricePerUnit)))
+                }
+            }
+            .toDouble()
+
+        val vetExpenses = vetRecords
+            .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+            .fold(BigDecimal.ZERO) { acc, rec ->
+                rec.items.fold(acc) { inner, itItem ->
+                    inner.add(BigDecimal.valueOf(itItem.cost))
+                }
+            }
+            .toDouble()
+
+        val productsIncome = productRecords
+            .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+            .fold(BigDecimal.ZERO) { acc, rec ->
+                rec.items.fold(acc) { inner, itItem ->
+                    inner.add(BigDecimal.valueOf(itItem.quantity).multiply(BigDecimal.valueOf(itItem.pricePerUnit)))
+                }
+            }
+            .toDouble()
+
         return ReportSummary(
             year = year,
             fieldId = fieldId,
             harvestIncome = harvestIncome,
             workExpenses = workExpenses,
             treatmentFertilizerExpenses = treatmentExpenses,
-            otherExpenses = otherExpenses
+            otherExpenses = otherExpenses,
+            productsIncome = productsIncome,
+            feedExpenses = feedExpenses,
+            vetExpenses = vetExpenses
         )
     }
 
@@ -180,6 +229,9 @@ class GardenViewModel(
                 otherExpenseRecords = snapshot.otherExpenses,
                 harvestRecords = snapshot.harvestSales,
                 plannerTasks = snapshot.tasks,
+                feedRecords = snapshot.feedRecords,
+                vetRecords = snapshot.vetRecords,
+                productRecords = snapshot.productRecords,
                 selectedFieldId = snapshot.fields.firstOrNull()?.id,
                 isSignedIn = uid != null,
                 isGuestMode = guestActive,
@@ -458,7 +510,10 @@ class GardenViewModel(
                 treatments = state.treatmentRecords,
                 otherExpenses = state.otherExpenseRecords,
                 harvestSales = state.harvestRecords,
-                tasks = state.plannerTasks
+                tasks = state.plannerTasks,
+                feedRecords = state.feedRecords,
+                vetRecords = state.vetRecords,
+                productRecords = state.productRecords
             )
         )
     }
@@ -472,7 +527,7 @@ class GardenViewModel(
     }
 
     // --- Поля ---
-    fun createField(name: String, areaHectares: Double?, treeCount: Int?) {
+    fun createField(name: String, areaHectares: Double?, treeCount: Int?, farmType: FarmType = FarmType.ORCHARD) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Введите название участка.") }
@@ -489,7 +544,8 @@ class GardenViewModel(
             id = UUID.randomUUID().toString(),
             name = trimmedName,
             areaHectares = areaHectares,
-            treeCount = treeCount
+            treeCount = treeCount,
+            farmType = farmType.name
         )
         updateAndPersist { state ->
             state.copy(
@@ -552,6 +608,9 @@ class GardenViewModel(
                 otherExpenseRecords = state.otherExpenseRecords.filterNot { it.fieldId == fieldId },
                 harvestRecords = state.harvestRecords.filterNot { it.fieldId == fieldId },
                 plannerTasks = state.plannerTasks.filterNot { it.fieldId == fieldId },
+                feedRecords = state.feedRecords.filterNot { it.fieldId == fieldId },
+                vetRecords = state.vetRecords.filterNot { it.fieldId == fieldId },
+                productRecords = state.productRecords.filterNot { it.fieldId == fieldId },
                 selectedFieldId = if (state.selectedFieldId == fieldId) {
                     updatedFields.firstOrNull()?.id
                 } else {
@@ -770,6 +829,66 @@ class GardenViewModel(
         }
         authRepository.currentUserId?.let { uid ->
             if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "tasks", id) }
+        }
+    }
+
+    // --- Ферма: Корма ---
+    fun saveFeed(record: FeedRecord) {
+        val now = System.currentTimeMillis()
+        val finalRecord = if (record.id.isBlank()) {
+            record.copy(id = UUID.randomUUID().toString(), updatedAt = now)
+        } else {
+            record.copy(updatedAt = now)
+        }
+        updateAndPersist { state ->
+            val updated = state.feedRecords.filterNot { it.id == finalRecord.id } + finalRecord
+            state.copy(feedRecords = updated)
+        }
+    }
+
+    fun deleteFeed(id: String) {
+        updateAndPersist { state ->
+            state.copy(feedRecords = state.feedRecords.filterNot { it.id == id })
+        }
+    }
+
+    // --- Ферма: Ветеринария ---
+    fun saveVet(record: VetRecord) {
+        val now = System.currentTimeMillis()
+        val finalRecord = if (record.id.isBlank()) {
+            record.copy(id = UUID.randomUUID().toString(), updatedAt = now)
+        } else {
+            record.copy(updatedAt = now)
+        }
+        updateAndPersist { state ->
+            val updated = state.vetRecords.filterNot { it.id == finalRecord.id } + finalRecord
+            state.copy(vetRecords = updated)
+        }
+    }
+
+    fun deleteVet(id: String) {
+        updateAndPersist { state ->
+            state.copy(vetRecords = state.vetRecords.filterNot { it.id == id })
+        }
+    }
+
+    // --- Ферма: Продукция ---
+    fun saveProduct(record: ProductRecord) {
+        val now = System.currentTimeMillis()
+        val finalRecord = if (record.id.isBlank()) {
+            record.copy(id = UUID.randomUUID().toString(), updatedAt = now)
+        } else {
+            record.copy(updatedAt = now)
+        }
+        updateAndPersist { state ->
+            val updated = state.productRecords.filterNot { it.id == finalRecord.id } + finalRecord
+            state.copy(productRecords = updated)
+        }
+    }
+
+    fun deleteProduct(id: String) {
+        updateAndPersist { state ->
+            state.copy(productRecords = state.productRecords.filterNot { it.id == id })
         }
     }
 

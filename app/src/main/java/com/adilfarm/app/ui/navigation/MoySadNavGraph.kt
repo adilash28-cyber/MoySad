@@ -11,7 +11,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.adilfarm.app.domain.model.FieldSection
 import com.adilfarm.app.ui.screens.field.FieldDetailScreen
+import com.adilfarm.app.ui.screens.field.FeedScreen
 import com.adilfarm.app.ui.screens.field.HarvestScreen
+import com.adilfarm.app.ui.screens.field.ProductsScreen
+import com.adilfarm.app.ui.screens.field.VetScreen
 import com.adilfarm.app.ui.screens.field.IrrigationScreen
 import com.adilfarm.app.ui.screens.field.OtherExpensesScreen
 import com.adilfarm.app.ui.screens.field.PlannerScreen
@@ -72,8 +75,8 @@ fun MoySadNavGraph(
         composable(Routes.HOME) {
             HomeScreen(
                 uiState = uiState,
-                onCreateField = { name, area, trees ->
-                    viewModel.createField(name, area, trees)
+                onCreateField = { name, area, trees, farmType ->
+                    viewModel.createField(name, area, trees, farmType)
                 },
                 onUpdateField = { fieldId, name, area, trees ->
                     viewModel.updateField(fieldId, name, area, trees)
@@ -198,6 +201,33 @@ fun MoySadNavGraph(
                     records = uiState.harvestForField(field.id),
                     onSave = { viewModel.saveHarvest(it) },
                     onDelete = { viewModel.deleteHarvest(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.FEED -> FeedScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.feedForField(field.id),
+                    onSave = { viewModel.saveFeed(it) },
+                    onDelete = { viewModel.deleteFeed(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.VET -> VetScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.vetForField(field.id),
+                    onSave = { viewModel.saveVet(it) },
+                    onDelete = { viewModel.deleteVet(it) },
+                    onBack = { navController.popBackStack() }
+                )
+
+                FieldSection.PRODUCTS -> ProductsScreen(
+                    fieldId = field.id,
+                    fieldName = field.name,
+                    records = uiState.productsForField(field.id),
+                    onSave = { viewModel.saveProduct(it) },
+                    onDelete = { viewModel.deleteProduct(it) },
                     onBack = { navController.popBackStack() }
                 )
 

@@ -1,7 +1,14 @@
 package com.adilfarm.app.data.local
 
 import android.content.Context
+import com.adilfarm.app.domain.model.FarmType
+import com.adilfarm.app.domain.model.FeedItem
+import com.adilfarm.app.domain.model.FeedRecord
 import com.adilfarm.app.domain.model.Field
+import com.adilfarm.app.domain.model.ProductItem
+import com.adilfarm.app.domain.model.ProductRecord
+import com.adilfarm.app.domain.model.VetItem
+import com.adilfarm.app.domain.model.VetRecord
 import com.adilfarm.app.domain.model.HarvestSaleItem
 import com.adilfarm.app.domain.model.HarvestSaleRecord
 import com.adilfarm.app.domain.model.IrrigationRecord
@@ -21,7 +28,10 @@ data class LocalGardenSnapshot(
     val treatments: List<TreatmentFertilizerRecord> = emptyList(),
     val otherExpenses: List<OtherExpenseRecord> = emptyList(),
     val harvestSales: List<HarvestSaleRecord> = emptyList(),
-    val tasks: List<PlannerTask> = emptyList()
+    val tasks: List<PlannerTask> = emptyList(),
+    val feedRecords: List<FeedRecord> = emptyList(),
+    val vetRecords: List<VetRecord> = emptyList(),
+    val productRecords: List<ProductRecord> = emptyList()
 )
 
 /**
@@ -46,6 +56,7 @@ class LocalGardenStorage(context: Context) {
                             name = o.getString("name"),
                             areaHectares = if (o.isNull("areaHectares")) null else o.optDouble("areaHectares"),
                             treeCount = if (o.isNull("treeCount")) null else o.optInt("treeCount"),
+                            farmType = o.optString("farmType", FarmType.ORCHARD.name),
                             createdAt = o.optLong("createdAt"),
                             updatedAt = o.optLong("updatedAt"),
                             schemaVersion = o.optInt("schemaVersion", Field.CURRENT_SCHEMA_VERSION)
@@ -204,7 +215,104 @@ class LocalGardenStorage(context: Context) {
                 }
             }
 
-            LocalGardenSnapshot(fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks)
+            val feedRecords = buildList {
+                val arr = root.optJSONArray("feedRecords") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val items = buildList {
+                        val itemsArr = o.optJSONArray("items") ?: JSONArray()
+                        for (j in 0 until itemsArr.length()) {
+                            val io = itemsArr.getJSONObject(j)
+                            add(
+                                FeedItem(
+                                    feedName = io.optString("feedName"),
+                                    quantity = io.optDouble("quantity", 0.0),
+                                    unit = io.optString("unit", "KG"),
+                                    pricePerUnit = io.optDouble("pricePerUnit", 0.0)
+                                )
+                            )
+                        }
+                    }
+                    add(
+                        FeedRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1),
+                            items = items
+                        )
+                    )
+                }
+            }
+
+            val vetRecords = buildList {
+                val arr = root.optJSONArray("vetRecords") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val items = buildList {
+                        val itemsArr = o.optJSONArray("items") ?: JSONArray()
+                        for (j in 0 until itemsArr.length()) {
+                            val io = itemsArr.getJSONObject(j)
+                            add(
+                                VetItem(
+                                    productName = io.optString("productName"),
+                                    cost = io.optDouble("cost", 0.0)
+                                )
+                            )
+                        }
+                    }
+                    add(
+                        VetRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1),
+                            items = items
+                        )
+                    )
+                }
+            }
+
+            val productRecords = buildList {
+                val arr = root.optJSONArray("productRecords") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val items = buildList {
+                        val itemsArr = o.optJSONArray("items") ?: JSONArray()
+                        for (j in 0 until itemsArr.length()) {
+                            val io = itemsArr.getJSONObject(j)
+                            add(
+                                ProductItem(
+                                    productName = io.optString("productName"),
+                                    quantity = io.optDouble("quantity", 0.0),
+                                    unit = io.optString("unit", "KG"),
+                                    pricePerUnit = io.optDouble("pricePerUnit", 0.0)
+                                )
+                            )
+                        }
+                    }
+                    add(
+                        ProductRecord(
+                            id = o.getString("id"),
+                            fieldId = o.getString("fieldId"),
+                            dateEpochDay = o.optLong("dateEpochDay"),
+                            note = o.optString("note"),
+                            updatedAt = o.optLong("updatedAt"),
+                            schemaVersion = o.optInt("schemaVersion", 1),
+                            items = items
+                        )
+                    )
+                }
+            }
+
+            LocalGardenSnapshot(
+                fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks,
+                feedRecords, vetRecords, productRecords
+            )
         }.getOrDefault(LocalGardenSnapshot())
     }
 
@@ -219,6 +327,7 @@ class LocalGardenStorage(context: Context) {
                     put("name", f.name)
                     put("areaHectares", f.areaHectares ?: JSONObject.NULL)
                     put("treeCount", f.treeCount ?: JSONObject.NULL)
+                    put("farmType", f.farmType)
                     put("createdAt", f.createdAt)
                     put("updatedAt", f.updatedAt)
                     put("schemaVersion", f.schemaVersion)
@@ -340,6 +449,73 @@ class LocalGardenStorage(context: Context) {
                     put("fieldId", t.fieldId ?: JSONObject.NULL)
                     put("updatedAt", t.updatedAt)
                     put("schemaVersion", t.schemaVersion)
+                })
+            }
+        })
+
+        root.put("feedRecords", JSONArray().apply {
+            snapshot.feedRecords.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("dateEpochDay", r.dateEpochDay)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                    put("items", JSONArray().apply {
+                        r.items.forEach { itItem ->
+                            put(JSONObject().apply {
+                                put("feedName", itItem.feedName)
+                                put("quantity", itItem.quantity)
+                                put("unit", itItem.unit)
+                                put("pricePerUnit", itItem.pricePerUnit)
+                            })
+                        }
+                    })
+                })
+            }
+        })
+
+        root.put("vetRecords", JSONArray().apply {
+            snapshot.vetRecords.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("dateEpochDay", r.dateEpochDay)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                    put("items", JSONArray().apply {
+                        r.items.forEach { itItem ->
+                            put(JSONObject().apply {
+                                put("productName", itItem.productName)
+                                put("cost", itItem.cost)
+                            })
+                        }
+                    })
+                })
+            }
+        })
+
+        root.put("productRecords", JSONArray().apply {
+            snapshot.productRecords.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("fieldId", r.fieldId)
+                    put("dateEpochDay", r.dateEpochDay)
+                    put("note", r.note)
+                    put("updatedAt", r.updatedAt)
+                    put("schemaVersion", r.schemaVersion)
+                    put("items", JSONArray().apply {
+                        r.items.forEach { itItem ->
+                            put(JSONObject().apply {
+                                put("productName", itItem.productName)
+                                put("quantity", itItem.quantity)
+                                put("unit", itItem.unit)
+                                put("pricePerUnit", itItem.pricePerUnit)
+                            })
+                        }
+                    })
                 })
             }
         })

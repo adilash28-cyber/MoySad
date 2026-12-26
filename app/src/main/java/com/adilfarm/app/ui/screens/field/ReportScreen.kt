@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.animation.AnimatedVisibility
 import com.adilfarm.app.ui.i18n.AppLanguage
 import com.adilfarm.app.ui.i18n.LocalAppLanguage
+import com.adilfarm.app.domain.model.FeedUnit
+import com.adilfarm.app.domain.model.ProductUnit
 import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adilfarm.app.ui.components.formatMoney
 import com.adilfarm.app.ui.components.formatNumber
+import com.adilfarm.app.ui.components.formatEpochDayShort
 import com.adilfarm.app.ui.theme.CardBorder
 import com.adilfarm.app.ui.theme.DangerRed
 import com.adilfarm.app.ui.theme.DarkGreen
@@ -362,7 +365,16 @@ fun ReportScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { detailCategory = ReportDetailCategory.HARVEST },
+                    .clickable {
+                        val selectedIsFarm = selectedFieldId?.let { id ->
+                            uiState.fields.firstOrNull { it.id == id }?.isCattle == true
+                        } ?: false
+                        detailCategory = if (selectedIsFarm || (selectedFieldId == null && summary.harvestIncome == 0.0 && summary.productsIncome > 0.0)) {
+                            ReportDetailCategory.PRODUCTS
+                        } else {
+                            ReportDetailCategory.HARVEST
+                        }
+                    },
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = LightGreen),
                 border = BorderStroke(1.5.dp, DarkGreen.copy(alpha = 0.35f))
@@ -395,7 +407,7 @@ fun ReportScreen(
                         ) {
                             GoldCoinsIcon(modifier = Modifier.size(26.dp))
                             Text(
-                                text = formatMoney(summary.harvestIncome),
+                                text = formatMoney(summary.totalIncome),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = DarkGreen
@@ -425,16 +437,35 @@ fun ReportScreen(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ReportSubItem(
-                        label = strings.secWork,
-                        value = formatMoney(summary.workExpenses),
-                        onClick = { detailCategory = ReportDetailCategory.WORKS }
-                    )
-                    ReportSubItem(
-                        label = strings.secTreatment,
-                        value = formatMoney(summary.treatmentFertilizerExpenses),
-                        onClick = { detailCategory = ReportDetailCategory.TREATMENTS }
-                    )
+                    val selectedIsFarm = selectedFieldId?.let { id ->
+                        uiState.fields.firstOrNull { it.id == id }?.isCattle == true
+                    } ?: false
+                    if (!selectedIsFarm) {
+                        ReportSubItem(
+                            label = strings.secWork,
+                            value = formatMoney(summary.workExpenses),
+                            onClick = { detailCategory = ReportDetailCategory.WORKS }
+                        )
+                        ReportSubItem(
+                            label = strings.secTreatment,
+                            value = formatMoney(summary.treatmentFertilizerExpenses),
+                            onClick = { detailCategory = ReportDetailCategory.TREATMENTS }
+                        )
+                    }
+                    if (selectedIsFarm || summary.feedExpenses > 0.0) {
+                        ReportSubItem(
+                            label = strings.feedExpensesRow,
+                            value = formatMoney(summary.feedExpenses),
+                            onClick = { detailCategory = ReportDetailCategory.FEED }
+                        )
+                    }
+                    if (selectedIsFarm || summary.vetExpenses > 0.0) {
+                        ReportSubItem(
+                            label = strings.vetExpensesRow,
+                            value = formatMoney(summary.vetExpenses),
+                            onClick = { detailCategory = ReportDetailCategory.VET }
+                        )
+                    }
                     ReportSubItem(
                         label = strings.secOtherExpenses,
                         value = formatMoney(summary.otherExpenses),
@@ -719,6 +750,9 @@ fun ReportScreen(
             ReportDetailCategory.WORKS -> "${strings.secWork} ($selectedYear)"
             ReportDetailCategory.TREATMENTS -> "${strings.secTreatment} ($selectedYear)"
             ReportDetailCategory.OTHER_EXPENSES -> "${strings.secOtherExpenses} ($selectedYear)"
+            ReportDetailCategory.FEED -> "${strings.feedExpensesRow} ($selectedYear)"
+            ReportDetailCategory.VET -> "${strings.vetExpensesRow} ($selectedYear)"
+            ReportDetailCategory.PRODUCTS -> "${strings.productsSalesRow} ($selectedYear)"
         }
 
         val items: List<ReportDetailRow> = when (openCategory) {
@@ -795,6 +829,92 @@ fun ReportScreen(
                         isIncome = false,
                         note = rec.note,
                         breakdown = breakdownList
+                    )
+                }
+
+            ReportDetailCategory.FEED -> uiState.feedRecords
+                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
+                .sortedByDescending { it.dateEpochDay }
+                .map { rec ->
+                    val first = rec.items.firstOrNull()
+                    val title = if (rec.items.size > 1) {
+                        "${first?.feedName.orEmpty()} +${rec.items.size - 1}"
+                    } else {
+                        first?.feedName.orEmpty()
+                    }
+                    val breakdown = rec.items.map { item ->
+                        val u = when (FeedUnit.fromNameOrDefault(item.unit)) {
+                            FeedUnit.KG -> strings.unitKg
+                            FeedUnit.BALE -> strings.unitBale
+                            FeedUnit.BAG -> strings.unitBag
+                        }
+                        "${item.feedName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})" to formatMoney(item.totalAmount)
+                    }
+                    val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
+                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    ReportDetailRow(
+                        title = title,
+                        subtitle = sub,
+                        amount = formatMoney(rec.totalAmount),
+                        isIncome = false,
+                        note = rec.note,
+                        breakdown = breakdown
+                    )
+                }
+
+            ReportDetailCategory.VET -> uiState.vetRecords
+                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
+                .sortedByDescending { it.dateEpochDay }
+                .map { rec ->
+                    val first = rec.items.firstOrNull()
+                    val title = if (rec.items.size > 1) {
+                        "${first?.productName.orEmpty()} +${rec.items.size - 1}"
+                    } else {
+                        first?.productName.orEmpty()
+                    }
+                    val breakdown = rec.items.map { item ->
+                        item.productName to formatMoney(item.cost)
+                    }
+                    val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
+                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    ReportDetailRow(
+                        title = title,
+                        subtitle = sub,
+                        amount = formatMoney(rec.totalAmount),
+                        isIncome = false,
+                        note = rec.note,
+                        breakdown = breakdown
+                    )
+                }
+
+            ReportDetailCategory.PRODUCTS -> uiState.productRecords
+                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
+                .sortedByDescending { it.dateEpochDay }
+                .map { rec ->
+                    val first = rec.items.firstOrNull()
+                    val title = if (rec.items.size > 1) {
+                        "${first?.productName.orEmpty()} +${rec.items.size - 1}"
+                    } else {
+                        first?.productName.orEmpty()
+                    }
+                    val breakdown = rec.items.map { item ->
+                        val u = when (ProductUnit.fromNameOrDefault(item.unit)) {
+                            ProductUnit.KG -> strings.unitKg
+                            ProductUnit.L -> strings.unitL
+                            ProductUnit.PCS -> strings.unitPcs
+                            ProductUnit.FRAME -> strings.unitFrame
+                        }
+                        "${item.productName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})" to formatMoney(item.totalAmount)
+                    }
+                    val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
+                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    ReportDetailRow(
+                        title = title,
+                        subtitle = sub,
+                        amount = formatMoney(rec.totalAmount),
+                        isIncome = true,
+                        note = rec.note,
+                        breakdown = breakdown
                     )
                 }
 
@@ -946,7 +1066,10 @@ private enum class ReportDetailCategory {
     HARVEST,
     WORKS,
     TREATMENTS,
-    OTHER_EXPENSES
+    OTHER_EXPENSES,
+    FEED,
+    VET,
+    PRODUCTS
 }
 
 private data class ReportDetailRow(
