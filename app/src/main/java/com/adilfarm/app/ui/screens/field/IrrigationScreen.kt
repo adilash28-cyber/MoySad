@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import androidx.compose.ui.unit.sp
 import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -64,7 +65,11 @@ import com.adilfarm.app.ui.components.farmTextFieldColors
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
 import com.adilfarm.app.ui.components.DatePickerField
 import com.adilfarm.app.ui.components.SectionTotalCard
-import com.adilfarm.app.ui.components.formatEpochDay
+import com.adilfarm.app.ui.components.formatEpochDayShort
+import com.adilfarm.app.ui.components.CardVerticalDivider
+import com.adilfarm.app.ui.components.CardMoreMenu
+import com.adilfarm.app.ui.components.CardIconBadge
+import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.theme.CardBorder
 import com.adilfarm.app.ui.theme.DangerRed
 import com.adilfarm.app.ui.theme.DarkGreen
@@ -74,6 +79,7 @@ import com.adilfarm.app.ui.theme.PrimaryText
 import com.adilfarm.app.ui.theme.SecondaryText
 import com.adilfarm.app.ui.theme.SurfaceWhite
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @Composable
 fun IrrigationScreen(
@@ -138,6 +144,14 @@ fun IrrigationScreen(
                 SectionTotalCard(
                     label = strings.totalIrrigation,
                     amountText = "$totalHours ${strings.unitHour} $totalRemainingMinutes ${strings.unitMin}",
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.WaterDrop,
+                            contentDescription = null,
+                            tint = IrrigationBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
                     amountColor = IrrigationBlue,
                     backgroundColor = IrrigationBlue.copy(alpha = 0.08f),
                     modifier = Modifier
@@ -206,48 +220,44 @@ fun IrrigationScreen(
                 ) {
                     items(records, key = { it.id }) { record ->
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    editingRecord = record
-                                    showForm = true
-                                },
-                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                             border = BorderStroke(1.dp, CardBorder)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.WaterDrop,
-                                    contentDescription = null,
-                                    tint = IrrigationBlue
+                                CardIconBadge(
+                                    icon = Icons.Outlined.WaterDrop,
+                                    tint = IrrigationBlue,
+                                    bgColor = IrrigationBlue.copy(alpha = 0.12f)
                                 )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                CardVerticalDivider(heightDp = 42)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = formatEpochDay(record.dateEpochDay),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = PrimaryText
+                                        text = "${record.durationHours} ${strings.unitHour} ${record.durationMinutes} ${strings.unitMin}",
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = IrrigationBlue
                                     )
-                                    Text(
-                                        text = "${strings.durationLabel} ${record.durationHours} ${strings.unitHour} ${record.durationMinutes} ${strings.unitMin}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = SecondaryText
-                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    CardDateMetaRow(dateText = formatEpochDayShort(record.dateEpochDay))
                                 }
-                                IconButton(onClick = { recordToDelete = record }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = strings.delete,
-                                        tint = DangerRed.copy(alpha = 0.8f)
-                                    )
-                                }
+                                CardMoreMenu(
+                                    editLabel = strings.edit,
+                                    deleteLabel = strings.delete,
+                                    onEdit = {
+                                        editingRecord = record
+                                        showForm = true
+                                    },
+                                    onDelete = { recordToDelete = record }
+                                )
                             }
                         }
                     }
@@ -293,8 +303,21 @@ private fun IrrigationFormDialog(
     var dateEpochDay by remember {
         mutableStateOf(initial?.dateEpochDay ?: LocalDate.now().toEpochDay())
     }
-    var hoursText by remember { mutableStateOf(initial?.durationHours?.toString() ?: "") }
-    var minutesText by remember { mutableStateOf(initial?.durationMinutes?.toString() ?: "") }
+    var hoursText by remember {
+        mutableStateOf(
+            if (initial == null) {
+                ""
+            } else {
+                val totalHours = initial.durationHours + initial.durationMinutes / 60.0
+                if (totalHours == 0.0) {
+                    ""
+                } else {
+                    val rounded = (totalHours * 100.0).roundToInt() / 100.0
+                    if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
+                }
+            }
+        )
+    }
     val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -310,28 +333,23 @@ private fun IrrigationFormDialog(
                     onDateSelected = { dateEpochDay = it },
                     allowFutureDates = false
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = hoursText,
-                        onValueChange = { hoursText = it.filter { c -> c.isDigit() } },
-                        label = { Text(strings.hoursLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = farmTextFieldColors()
-                    )
-                    OutlinedTextField(
-                        value = minutesText,
-                        onValueChange = { minutesText = it.filter { c -> c.isDigit() } },
-                        label = { Text(strings.minutesLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = farmTextFieldColors()
-                    )
-                }
+                OutlinedTextField(
+                    value = hoursText,
+                    onValueChange = { input ->
+                        val cleaned = input.filter { c -> c.isDigit() || c == '.' || c == ',' }
+                        val sepCount = cleaned.count { it == '.' || it == ',' }
+                        if (sepCount <= 1) {
+                            hoursText = cleaned
+                        }
+                    },
+                    label = { Text(strings.hoursLabel) },
+                    placeholder = { Text("1.5") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = farmTextFieldColors()
+                )
                 errorText?.let {
                     Text(text = it, color = DangerRed, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -345,16 +363,14 @@ private fun IrrigationFormDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val hours = hoursText.toIntOrNull() ?: 0
-                    val minutes = minutesText.toIntOrNull() ?: 0
-                    if (hours == 0 && minutes == 0) {
+                    val parsedHours = hoursText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                    val totalMinutes = (parsedHours * 60.0).roundToInt()
+                    if (totalMinutes <= 0) {
                         errorText = strings.errEnterDuration
                         return@Button
                     }
-                    if (minutes > 59) {
-                        errorText = strings.errMinutesRange
-                        return@Button
-                    }
+                    val hours = totalMinutes / 60
+                    val minutes = totalMinutes % 60
                     onSave(
                         IrrigationRecord(
                             id = initial?.id ?: "",

@@ -1,5 +1,7 @@
 package com.adilfarm.app.ui.screens.field
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import androidx.compose.foundation.BorderStroke
@@ -70,7 +72,17 @@ import com.adilfarm.app.ui.components.farmTextFieldColors
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
 import com.adilfarm.app.ui.components.DatePickerField
 import com.adilfarm.app.ui.components.SectionTotalCard
-import com.adilfarm.app.ui.components.formatEpochDay
+import com.adilfarm.app.ui.components.formatEpochDayShort
+import androidx.compose.ui.text.style.TextOverflow
+import com.adilfarm.app.ui.components.SoftGreenTag
+import com.adilfarm.app.ui.components.CardVerticalDivider
+import com.adilfarm.app.ui.components.CardMoreMenu
+import com.adilfarm.app.ui.components.CardIconBadge
+import com.adilfarm.app.ui.components.CardDateMetaRow
+import com.adilfarm.app.ui.components.CardAmountStrip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Eco
 import com.adilfarm.app.ui.components.formatMoney
 import com.adilfarm.app.ui.components.formatNumber
 import com.adilfarm.app.ui.components.parseDecimalInput
@@ -152,7 +164,7 @@ fun TreatmentFertilizerScreen(
                     label = strings.totalExpensesLabel,
                     amountText = formatMoney(totalCost),
                     amountColor = DangerRed,
-                    backgroundColor = DangerRed.copy(alpha = 0.08f),
+                    backgroundColor = Color(0xFFEEF6EC),
                     modifier = Modifier
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -197,27 +209,60 @@ fun TreatmentFertilizerScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val allCount = records.size
+            val protectionCount = records.count { it.type == TreatmentFertilizerType.TREATMENT.name }
+            val fertilizerCount = records.count { it.type == TreatmentFertilizerType.FERTILIZER.name }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
                     selected = selectedFilter == null,
                     onClick = { selectedFilter = null },
-                    label = { Text(strings.all, maxLines = 1, softWrap = false, fontSize = 13.sp) }
+                    shape = RoundedCornerShape(12.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DarkGreen,
+                        selectedLabelColor = SurfaceWhite,
+                        containerColor = SurfaceWhite,
+                        labelColor = DarkGreen
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selectedFilter == null,
+                        borderColor = CardBorder,
+                        selectedBorderColor = DarkGreen
+                    ),
+                    label = { Text("${strings.all} ($allCount)", maxLines = 1, softWrap = false, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 )
                 TreatmentFertilizerType.entries.forEach { type ->
+                    val isSelected = selectedFilter == type
+                    val count = if (type == TreatmentFertilizerType.FERTILIZER) fertilizerCount else protectionCount
+                    val chipText = if (type == TreatmentFertilizerType.FERTILIZER) strings.fertilizer else strings.protection
                     FilterChip(
-                        selected = selectedFilter == type,
+                        selected = isSelected,
                         onClick = { selectedFilter = type },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DarkGreen,
+                            selectedLabelColor = SurfaceWhite,
+                            containerColor = SurfaceWhite,
+                            labelColor = DarkGreen
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = CardBorder,
+                            selectedBorderColor = DarkGreen
+                        ),
                         label = {
                             Text(
-                                text = if (type == TreatmentFertilizerType.FERTILIZER) strings.fertilizer else strings.protection,
+                                text = "$chipText ($count)",
                                 maxLines = 1,
                                 softWrap = false,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     )
@@ -254,59 +299,85 @@ fun TreatmentFertilizerScreen(
                         }
                         val unitLabel = if (record.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
 
+                        val isFertilizer = record.type == TreatmentFertilizerType.FERTILIZER.name
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    editingRecord = record
-                                    showForm = true
-                                },
-                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                             border = BorderStroke(1.dp, CardBorder)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(12.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "$typeLabel: ${record.productName}",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DarkGreen
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    CardIconBadge(
+                                        icon = if (isFertilizer) Icons.Outlined.Eco else Icons.Outlined.Shield,
+                                        tint = DarkGreen
                                     )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "${formatEpochDay(record.dateEpochDay)} • ${formatNumber(record.quantity)} $unitLabel",
-                                        fontSize = 13.sp,
-                                        color = SecondaryText
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "${strings.costLabel} ${formatMoney(record.cost)}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DangerRed
-                                    )
-                                    if (record.note.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(2.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    CardVerticalDivider(heightDp = 62)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(SoftGreenTag)
+                                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = typeLabel,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = DarkGreen,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = record.note,
-                                            fontSize = 13.sp,
-                                            color = SecondaryText
+                                            text = record.productName,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DarkGreen,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        CardDateMetaRow(
+                                            dateText = formatEpochDayShort(record.dateEpochDay),
+                                            extraText = "${formatNumber(record.quantity)} $unitLabel"
+                                        )
+                                        if (record.note.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = record.note,
+                                                fontSize = 12.sp,
+                                                color = SecondaryText,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                }
-                                IconButton(onClick = { recordToDelete = record }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = strings.delete,
-                                        tint = DangerRed.copy(alpha = 0.8f)
+                                    CardMoreMenu(
+                                        editLabel = strings.edit,
+                                        deleteLabel = strings.delete,
+                                        onEdit = {
+                                            editingRecord = record
+                                            showForm = true
+                                        },
+                                        onDelete = { recordToDelete = record }
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                CardAmountStrip(
+                                    label = strings.costLabel,
+                                    amountText = formatMoney(record.cost),
+                                    amountColor = DangerRed
+                                )
                             }
                         }
                     }

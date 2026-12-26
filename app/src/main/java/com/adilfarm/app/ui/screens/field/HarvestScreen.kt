@@ -63,7 +63,14 @@ import com.adilfarm.app.ui.components.farmTextFieldColors
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
 import com.adilfarm.app.ui.components.DatePickerField
 import com.adilfarm.app.ui.components.SectionTotalCard
-import com.adilfarm.app.ui.components.formatEpochDay
+import com.adilfarm.app.ui.components.formatEpochDayShort
+import androidx.compose.ui.text.style.TextOverflow
+import com.adilfarm.app.ui.components.CardVerticalDivider
+import com.adilfarm.app.ui.components.CardMoreMenu
+import com.adilfarm.app.ui.components.CardIconBadge
+import com.adilfarm.app.ui.components.CardDateMetaRow
+import com.adilfarm.app.ui.components.CardAmountStrip
+import androidx.compose.material.icons.outlined.Inventory2
 import com.adilfarm.app.ui.components.formatMoney
 import com.adilfarm.app.ui.components.formatNumber
 import com.adilfarm.app.ui.components.parseDecimalInput
@@ -197,58 +204,65 @@ fun HarvestScreen(
                 ) {
                     items(records, key = { it.id }) { record ->
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    editingRecord = record
-                                    showForm = true
-                                },
-                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                             border = BorderStroke(1.dp, CardBorder)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(12.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = record.productName,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DarkGreen
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "${formatEpochDay(record.saleDateEpochDay)} • ${formatNumber(record.quantityKg)} ${strings.unitKg} × ${formatMoney(record.pricePerKg)}",
-                                        fontSize = 13.sp,
-                                        color = SecondaryText
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "${strings.totalAmountLabel} ${formatMoney(record.totalAmount)}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DarkGreen
-                                    )
-                                    if (record.note.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(2.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    CardIconBadge(icon = Icons.Outlined.Inventory2, tint = DarkGreen)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    CardVerticalDivider(heightDp = 48)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = record.note,
-                                            fontSize = 13.sp,
-                                            color = SecondaryText
+                                            text = record.productName,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DarkGreen,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        CardDateMetaRow(
+                                            dateText = formatEpochDayShort(record.saleDateEpochDay),
+                                            extraText = "${formatNumber(record.quantityKg)} ${strings.unitKg} × ${formatMoney(record.pricePerKg)}"
+                                        )
+                                        if (record.note.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = record.note,
+                                                fontSize = 12.sp,
+                                                color = SecondaryText,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                }
-                                IconButton(onClick = { recordToDelete = record }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = strings.delete,
-                                        tint = DangerRed.copy(alpha = 0.8f)
+                                    CardMoreMenu(
+                                        editLabel = strings.edit,
+                                        deleteLabel = strings.delete,
+                                        onEdit = {
+                                            editingRecord = record
+                                            showForm = true
+                                        },
+                                        onDelete = { recordToDelete = record }
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                CardAmountStrip(
+                                    label = strings.totalAmountLabel,
+                                    amountText = formatMoney(record.totalAmount),
+                                    amountColor = DarkGreen
+                                )
                             }
                         }
                     }

@@ -64,6 +64,9 @@ private val hyMonthsGenitive = listOf(
     "հուլիսի", "օգոստոսի", "սեպտեմբերի", "հոկտեմբերի", "նոյեմբերի", "դեկտեմբերի"
 )
 
+private val ruShortDateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMMM", Locale("ru", "RU"))
+
 fun formatLocalDate(date: LocalDate, language: AppLanguage): String {
     return if (language == AppLanguage.HY) {
         "${date.dayOfMonth} ${hyMonthsGenitive[date.monthValue - 1]} ${date.year}"
@@ -72,10 +75,26 @@ fun formatLocalDate(date: LocalDate, language: AppLanguage): String {
     }
 }
 
+fun formatLocalDateShort(date: LocalDate, language: AppLanguage): String {
+    val sameYear = date.year == LocalDate.now().year
+    if (!sameYear) return formatLocalDate(date, language)
+    return if (language == AppLanguage.HY) {
+        "${date.dayOfMonth} ${hyMonthsGenitive[date.monthValue - 1]}"
+    } else {
+        date.format(ruShortDateFormatter)
+    }
+}
+
 @Composable
 fun formatEpochDay(epochDay: Long): String {
     val lang = LocalAppLanguage.current
     return formatLocalDate(LocalDate.ofEpochDay(epochDay), lang)
+}
+
+@Composable
+fun formatEpochDayShort(epochDay: Long): String {
+    val lang = LocalAppLanguage.current
+    return formatLocalDateShort(LocalDate.ofEpochDay(epochDay), lang)
 }
 
 /**
@@ -139,32 +158,44 @@ fun SectionTotalCard(
     amountText: String,
     amountColor: Color,
     backgroundColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = backgroundColor.compositeOver(SurfaceWhite)),
-        border = BorderStroke(1.dp, amountColor.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, amountColor.copy(alpha = 0.28f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (leadingIcon != null) {
+                leadingIcon()
+            } else {
+                GoldCoinsIcon()
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = PrimaryText
+                color = PrimaryText,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp),
+                maxLines = 1
             )
+            CardVerticalDivider(heightDp = 24, color = amountColor.copy(alpha = 0.25f))
             Text(
                 text = amountText,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = amountColor
+                color = amountColor,
+                modifier = Modifier.padding(start = 12.dp),
+                maxLines = 1
             )
         }
     }

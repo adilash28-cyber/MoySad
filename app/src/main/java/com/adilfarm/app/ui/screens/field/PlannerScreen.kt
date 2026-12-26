@@ -1,5 +1,6 @@
 package com.adilfarm.app.ui.screens.field
 
+import androidx.compose.ui.unit.sp
 import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -72,7 +73,10 @@ import com.adilfarm.app.domain.model.PlannerTask
 import com.adilfarm.app.ui.components.farmTextFieldColors
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
 import com.adilfarm.app.ui.components.DatePickerField
-import com.adilfarm.app.ui.components.formatEpochDay
+import com.adilfarm.app.ui.components.formatEpochDayShort
+import androidx.compose.ui.text.style.TextOverflow
+import com.adilfarm.app.ui.components.CardMoreMenu
+import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.theme.CardBorder
 import com.adilfarm.app.ui.theme.DangerRed
 import com.adilfarm.app.ui.theme.DarkGreen
@@ -194,13 +198,8 @@ fun PlannerScreen(
                 ) {
                     items(sortedTasks, key = { it.id }) { task ->
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    editingTask = task
-                                    showForm = true
-                                },
-                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                             border = BorderStroke(1.dp, CardBorder)
                         ) {
@@ -218,36 +217,43 @@ fun PlannerScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = task.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (task.isCompleted) SecondaryText else PrimaryText,
-                                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (task.isCompleted) SecondaryText else DarkGreen,
+                                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    val plotPrefix = if (isGlobal) {
-                                        val pName = task.fieldId?.let { plotNameById[it] }
-                                        if (!pName.isNullOrBlank()) "$pName • " else ""
-                                    } else ""
-                                    Text(
-                                        text = plotPrefix + formatEpochDay(task.dueDateEpochDay) +
-                                            if (task.isCompleted) " • ${strings.statusDone}" else " • ${strings.statusNotDone}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = SecondaryText
+                                    val plotName = if (isGlobal) task.fieldId?.let { plotNameById[it] } else null
+                                    val extra = buildList {
+                                        if (!plotName.isNullOrBlank()) add(plotName)
+                                        add(if (task.isCompleted) strings.statusDone else strings.statusNotDone)
+                                    }.joinToString(" • ")
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    CardDateMetaRow(
+                                        dateText = formatEpochDayShort(task.dueDateEpochDay),
+                                        extraText = extra
                                     )
                                     if (task.note.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(3.dp))
                                         Text(
                                             text = task.note,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = SecondaryText
+                                            fontSize = 12.sp,
+                                            color = SecondaryText,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                IconButton(onClick = { taskToDelete = task }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = strings.delete,
-                                        tint = DangerRed.copy(alpha = 0.8f)
-                                    )
-                                }
+                                CardMoreMenu(
+                                    editLabel = strings.edit,
+                                    deleteLabel = strings.delete,
+                                    onEdit = {
+                                        editingTask = task
+                                        showForm = true
+                                    },
+                                    onDelete = { taskToDelete = task }
+                                )
                             }
                         }
                     }

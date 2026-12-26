@@ -2,6 +2,7 @@ package com.adilfarm.app.ui.screens.home
 
 import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.i18n.LocalSetAppLanguage
+import com.adilfarm.app.ui.i18n.AppLanguage
 import com.adilfarm.app.ui.i18n.LocalAppLanguage
 import com.adilfarm.app.ui.components.formatLocalDate
 import com.adilfarm.app.ui.i18n.LanguageToggleRow
@@ -56,6 +57,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -192,16 +196,71 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(SurfaceWhite)
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
+                    // Круглая кнопка языка (флаг) слева — 1 нажатие переключает RU ↔ ՀԱՅ
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceWhite)
+                            .border(
+                                width = 1.dp,
+                                color = CardBorder,
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                activeFieldId = null
+                                val next = if (currentLang == AppLanguage.HY) AppLanguage.RU else AppLanguage.HY
+                                setLanguage(next)
+                            }
+                    ) {
+                        Text(
+                            text = currentLang.flag,
+                            fontSize = 20.sp
+                        )
+                    }
+
                     Text(
                         text = "Agro Manager",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.2.sp,
-                        color = DarkGreen
+                        color = DarkGreen,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 48.dp)
                     )
+
+                    // Круглая кнопка «Аккаунт» справа (симметрично кнопке языка)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceWhite)
+                            .border(
+                                width = 1.dp,
+                                color = CardBorder,
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                activeFieldId = null
+                                showAccountDialog = true
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AccountCircle,
+                            contentDescription = strings.accountTitle,
+                            tint = DarkGreen,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -228,92 +287,17 @@ fun HomeScreen(
             ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Кнопки «Отчёт» и «Планировщик» слева, компактная кнопка «Аккаунт» справа
+            // Кнопки «Отчёт» и «Планировщик» на всю ширину экрана
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clip(RoundedCornerShape(50))
-                            .background(SurfaceWhite)
-                            .border(
-                                width = 1.dp,
-                                color = CardBorder,
-                                shape = RoundedCornerShape(50)
-                            )
-                            .clickable {
-                                activeFieldId = null
-                                onOpenGlobalReport()
-                            }
-                            .padding(start = 5.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_section_report),
-                            contentDescription = strings.globalReport,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = strings.secReport,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = DarkGreen,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clip(RoundedCornerShape(50))
-                            .background(SurfaceWhite)
-                            .border(
-                                width = 1.dp,
-                                color = CardBorder,
-                                shape = RoundedCornerShape(50)
-                            )
-                            .clickable {
-                                activeFieldId = null
-                                onOpenGlobalPlanner()
-                            }
-                            .padding(start = 5.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_section_planner),
-                            contentDescription = strings.globalPlanner,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = strings.secPlanner,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = DarkGreen,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(50))
                         .background(SurfaceWhite)
                         .border(
@@ -323,15 +307,62 @@ fun HomeScreen(
                         )
                         .clickable {
                             activeFieldId = null
-                            showAccountDialog = true
+                            onOpenGlobalReport()
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountCircle,
-                        contentDescription = strings.accountTitle,
-                        tint = DarkGreen,
-                        modifier = Modifier.size(24.dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_section_report),
+                        contentDescription = strings.globalReport,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.secReport,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DarkGreen,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(SurfaceWhite)
+                        .border(
+                            width = 1.dp,
+                            color = CardBorder,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable {
+                            activeFieldId = null
+                            onOpenGlobalPlanner()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_section_planner),
+                        contentDescription = strings.globalPlanner,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.secPlanner,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DarkGreen,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -473,24 +504,18 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryText
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = strings.languageLabel + ":",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SecondaryText
-                            )
-                            LanguageToggleRow(
-                                selected = currentLang,
-                                onSelect = setLanguage
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        TextButton(
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HorizontalDivider(color = CardBorder)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
                             onClick = { openDeveloperEmail(context, strings.contactDeveloper, strings.developerEmailToast) },
-                            contentPadding = PaddingValues(horizontal = 0.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = PrimaryGreen.copy(alpha = 0.08f),
+                                contentColor = DarkGreen
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Email,
@@ -498,24 +523,30 @@ fun HomeScreen(
                                 tint = DarkGreen,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.contactDeveloper, color = DarkGreen)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.contactDeveloper, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showAccountDialog = false }) {
-                        Text(strings.close, color = SecondaryText)
+                    OutlinedButton(
+                        onClick = { showAccountDialog = false },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Text(strings.close, color = SecondaryText, maxLines = 1)
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         onClick = {
                             showAccountDialog = false
                             onOpenLogin()
-                        }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkGreen)
                     ) {
-                        Text(strings.signInWithGoogle, color = DarkGreen, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.signInWithGoogle, color = SurfaceWhite, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             )
@@ -537,34 +568,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryText
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = strings.languageLabel + ":",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SecondaryText
-                            )
-                            LanguageToggleRow(
-                                selected = currentLang,
-                                onSelect = setLanguage
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        TextButton(
-                            onClick = { openDeveloperEmail(context, strings.contactDeveloper, strings.developerEmailToast) },
-                            contentPadding = PaddingValues(horizontal = 0.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Email,
-                                contentDescription = null,
-                                tint = DarkGreen,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.contactDeveloper, color = DarkGreen)
-                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                         TextButton(
                             onClick = {
                                 showAccountDialog = false
@@ -572,25 +576,74 @@ fun HomeScreen(
                             },
                             contentPadding = PaddingValues(horizontal = 0.dp)
                         ) {
-                            Text(strings.deleteAccountAndData, color = DangerRed)
+                            Text(strings.deleteAccountAndData, color = DangerRed, fontWeight = FontWeight.Medium)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = CardBorder)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { openDeveloperEmail(context, strings.contactDeveloper, strings.developerEmailToast) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = PrimaryGreen.copy(alpha = 0.08f),
+                                contentColor = DarkGreen
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Email,
+                                contentDescription = null,
+                                tint = DarkGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.contactDeveloper, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    showAccountDialog = false
+                                    onSignOut()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, DarkGreen.copy(alpha = 0.55f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1.1f)
+                            ) {
+                                Text(
+                                    text = strings.signOutAccount,
+                                    color = DarkGreen,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = { showAccountDialog = false },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = DarkGreen),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(0.75f)
+                            ) {
+                                Text(
+                                    text = strings.close,
+                                    color = SurfaceWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { showAccountDialog = false }) {
-                        Text(strings.close, color = SecondaryText)
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showAccountDialog = false
-                            onSignOut()
-                        }
-                    ) {
-                        Text(strings.signOut, color = DarkGreen, fontWeight = FontWeight.Bold)
-                    }
-                }
+                confirmButton = {}
             )
         }
     }
