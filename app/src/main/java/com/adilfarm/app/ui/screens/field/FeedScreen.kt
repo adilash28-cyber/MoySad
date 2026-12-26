@@ -92,6 +92,7 @@ import com.adilfarm.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 import java.time.LocalDate
 
+@Composable
 private fun feedUnitLabel(unit: FeedUnit): String = when (unit) {
     FeedUnit.KG -> S.unitKg
     FeedUnit.BALE -> S.unitBale
@@ -403,6 +404,7 @@ private fun FeedEditorDialog(
         mutableStateOf(initial?.dateEpochDay ?: LocalDate.now().toEpochDay())
     }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    val strings = S
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val rows = remember {
@@ -604,17 +606,17 @@ private fun FeedEditorDialog(
                     val items = mutableListOf<FeedItem>()
                     for (r in rows) {
                         if (r.name.isBlank()) {
-                            errorMsg = S.errEnterFeedName
+                            errorMsg = strings.errEnterFeedName
                             return@Button
                         }
                         val q = parseDecimalInput(r.qty)
                         if (q == null || q <= 0.0) {
-                            errorMsg = S.errEnterQty
+                            errorMsg = strings.errEnterQty
                             return@Button
                         }
                         val p = parseDecimalInput(r.price)
                         if (p == null || p <= 0.0) {
-                            errorMsg = S.errEnterPrice
+                            errorMsg = strings.errEnterPrice
                             return@Button
                         }
                         items.add(FeedItem(r.name.trim(), q, r.unit.name, p))

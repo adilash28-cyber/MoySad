@@ -382,6 +382,7 @@ private fun VetEditorDialog(
         mutableStateOf(initial?.dateEpochDay ?: LocalDate.now().toEpochDay())
     }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    val strings = S
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val rows = remember {
@@ -517,12 +518,12 @@ private fun VetEditorDialog(
                     val items = mutableListOf<VetItem>()
                     for (r in rows) {
                         if (r.name.isBlank()) {
-                            errorMsg = S.errEnterVetItem
+                            errorMsg = strings.errEnterVetItem
                             return@Button
                         }
                         val p = parseDecimalInput(r.price)
                         if (p == null || p <= 0.0) {
-                            errorMsg = S.errEnterPrice
+                            errorMsg = strings.errEnterPrice
                             return@Button
                         }
                         items.add(VetItem(r.name.trim(), p))
