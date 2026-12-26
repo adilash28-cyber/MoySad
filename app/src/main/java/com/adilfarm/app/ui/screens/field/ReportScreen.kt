@@ -63,7 +63,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.adilfarm.app.ui.components.formatMoney
+import com.adilfarm.app.ui.components.formatNumber
 import com.adilfarm.app.ui.theme.CardBorder
 import com.adilfarm.app.ui.theme.DangerRed
 import com.adilfarm.app.ui.theme.DarkGreen
