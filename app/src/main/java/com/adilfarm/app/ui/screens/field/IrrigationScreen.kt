@@ -68,7 +68,7 @@ import com.adilfarm.app.ui.components.SectionTotalCard
 import com.adilfarm.app.ui.components.formatEpochDayShort
 import com.adilfarm.app.ui.components.CardVerticalDivider
 import com.adilfarm.app.ui.components.CardMoreMenu
-import com.adilfarm.app.ui.components.CardIconBadge
+import com.adilfarm.app.ui.components.CardImageBadge
 import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.theme.CardBorder
 import com.adilfarm.app.ui.theme.DangerRed
@@ -231,11 +231,7 @@ fun IrrigationScreen(
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CardIconBadge(
-                                    icon = Icons.Outlined.WaterDrop,
-                                    tint = IrrigationBlue,
-                                    bgColor = IrrigationBlue.copy(alpha = 0.12f)
-                                )
+                                CardImageBadge(resId = R.drawable.ic_section_irrigation)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 CardVerticalDivider(heightDp = 42)
                                 Spacer(modifier = Modifier.width(12.dp))

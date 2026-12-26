@@ -69,7 +69,7 @@ import com.adilfarm.app.ui.components.formatEpochDayShort
 import androidx.compose.ui.text.style.TextOverflow
 import com.adilfarm.app.ui.components.CardVerticalDivider
 import com.adilfarm.app.ui.components.CardMoreMenu
-import com.adilfarm.app.ui.components.CardIconBadge
+import com.adilfarm.app.ui.components.CardImageBadge
 import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.components.CardAmountStrip
 import androidx.compose.material.icons.outlined.Handyman
@@ -230,7 +230,7 @@ fun WorkScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    CardIconBadge(icon = Icons.Outlined.Handyman, tint = DarkGreen)
+                                    CardImageBadge(resId = R.drawable.ic_section_work)
                                     Spacer(modifier = Modifier.width(12.dp))
                                     CardVerticalDivider(heightDp = 48)
                                     Spacer(modifier = Modifier.width(12.dp))

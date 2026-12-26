@@ -1,6 +1,8 @@
 package com.adilfarm.app.ui.screens.field
 
 import com.adilfarm.app.ui.components.formatLocalDate
+import com.adilfarm.app.ui.components.formatLocalDateShort
+import com.adilfarm.app.ui.components.GoldCoinsIcon
 import com.adilfarm.app.ui.i18n.AppLanguage
 import com.adilfarm.app.ui.i18n.LocalAppLanguage
 import com.adilfarm.app.ui.i18n.S
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -282,17 +285,19 @@ fun ReportScreen(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(years) { year ->
-                    FilterChip(
-                        selected = selectedYear == year,
-                        onClick = { selectedYear = year },
-                        label = { Text(year.toString()) }
-                    )
+            if (years.size > 1) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(years) { year ->
+                        FilterChip(
+                            selected = selectedYear == year,
+                            onClick = { selectedYear = year },
+                            label = { Text(year.toString()) }
+                        )
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             // Переключатель вкладок: Финансы / Полив
             Row(
@@ -347,12 +352,18 @@ fun ReportScreen(
                             color = SecondaryText
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = formatMoney(summary.harvestIncome),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkGreen
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GoldCoinsIcon(modifier = Modifier.size(26.dp))
+                            Text(
+                                text = formatMoney(summary.harvestIncome),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = DarkGreen
+                            )
+                        }
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -409,12 +420,18 @@ fun ReportScreen(
                             fontWeight = FontWeight.Bold,
                             color = DangerRed
                         )
-                        Text(
-                            text = formatMoney(summary.totalExpenses),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = DangerRed
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GoldCoinsIcon(modifier = Modifier.size(26.dp))
+                            Text(
+                                text = formatMoney(summary.totalExpenses),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = DangerRed
+                            )
+                        }
                     }
                 }
             }
@@ -442,12 +459,18 @@ fun ReportScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = SurfaceWhite.copy(alpha = 0.9f)
                     )
-                    Text(
-                        text = formatMoney(summary.netResult),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = SurfaceWhite
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GoldCoinsIcon(modifier = Modifier.size(30.dp))
+                        Text(
+                            text = formatMoney(summary.netResult),
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = SurfaceWhite
+                        )
+                    }
                 }
             }
 
@@ -582,7 +605,7 @@ fun ReportScreen(
                                 color = PrimaryText
                             )
                             filteredIrrigation.forEach { rec ->
-                                val recDate = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
+                                val recDate = formatLocalDateShort(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                                 val plotName = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -666,7 +689,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.saleDateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.saleDateEpochDay }
                 .map { rec ->
-                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.saleDateEpochDay), currentLang)
+                    val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.saleDateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     val total = rec.quantityKg * rec.pricePerKg
                     ReportDetailRow(
@@ -682,7 +705,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
-                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
+                    val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     ReportDetailRow(
                         title = rec.workType.ifBlank { strings.secWork },
@@ -697,7 +720,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
-                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
+                    val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     val typeLabel = if (rec.type == TreatmentFertilizerType.FERTILIZER.name) strings.fertilizer else strings.protection
                     val unitLabel = if (rec.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
@@ -715,7 +738,7 @@ fun ReportScreen(
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
-                    val dateStr = formatLocalDate(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
+                    val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     ReportDetailRow(
                         title = rec.title.ifBlank { strings.secOtherExpenses },

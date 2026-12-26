@@ -12,7 +12,7 @@ val SecondaryText = Color(0xFF647066)
 val IrrigationBlue = Color(0xFF2699D6)
 
 val SurfaceWhite = Color(0xFFFFFFFF)
-val CardBorder = Color(0xFFDDE8D8)
+val CardBorder = Color(0xFF9EB59B)
 val DangerRed = Color(0xFFC62828)
 val InputBorder = Color(0xFF7B947E)
 val InputBackground = Color(0xFFFFFFFF)

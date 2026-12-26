@@ -219,6 +219,8 @@ data class AppStrings(
     // 7. Treatment & Fertilizer
     val noRecordsYet: String,
     val addProtection: String,
+    val addAnotherProduct: String,
+    val mixTotalLabel: String,
     val addFertilizer: String,
     val newRecord: String,
     val editRecord: String,
@@ -415,6 +417,8 @@ val ruStrings = AppStrings(
 
     noRecordsYet = "Записей пока нет",
     addProtection = "Добавить защиту",
+    addAnotherProduct = "Добавить ещё",
+    mixTotalLabel = "Итого за смесь:",
     addFertilizer = "Добавить удобрение",
     newRecord = "Новая запись",
     editRecord = "Редактировать запись",
@@ -599,6 +603,8 @@ val hyStrings = AppStrings(
 
     noRecordsYet = "Դեռ գրառում չկա",
     addProtection = "Ավելացնել բուժում",
+    addAnotherProduct = "Ավելացնել ևս մեկը",
+    mixTotalLabel = "Ընդհանուր արժեքը.",
     addFertilizer = "Ավելացնել պարարտանյութ",
     newRecord = "Նոր գրառում",
     editRecord = "Փոխել գրառումը",

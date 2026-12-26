@@ -1,6 +1,10 @@
 package com.adilfarm.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -291,4 +295,19 @@ fun CardAmountStrip(
             maxLines = 1
         )
     }
+}
+
+@Composable
+fun CardImageBadge(
+    @DrawableRes resId: Int,
+    modifier: Modifier = Modifier
+) {
+    Image(
+        painter = painterResource(id = resId),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+    )
 }

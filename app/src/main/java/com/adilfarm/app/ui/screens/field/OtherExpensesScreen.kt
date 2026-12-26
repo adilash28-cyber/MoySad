@@ -68,7 +68,7 @@ import com.adilfarm.app.ui.components.formatEpochDayShort
 import androidx.compose.ui.text.style.TextOverflow
 import com.adilfarm.app.ui.components.CardVerticalDivider
 import com.adilfarm.app.ui.components.CardMoreMenu
-import com.adilfarm.app.ui.components.CardIconBadge
+import com.adilfarm.app.ui.components.CardImageBadge
 import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.components.CardAmountStrip
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -226,7 +226,7 @@ fun OtherExpensesScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    CardIconBadge(icon = Icons.Outlined.ReceiptLong, tint = DarkGreen)
+                                    CardImageBadge(resId = R.drawable.ic_section_other_expense)
                                     Spacer(modifier = Modifier.width(12.dp))
                                     CardVerticalDivider(heightDp = 48)
                                     Spacer(modifier = Modifier.width(12.dp))

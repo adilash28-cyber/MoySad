@@ -7,6 +7,7 @@ import com.adilfarm.app.domain.model.IrrigationRecord
 import com.adilfarm.app.domain.model.OtherExpenseRecord
 import com.adilfarm.app.domain.model.PlannerTask
 import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
+import com.adilfarm.app.domain.model.TreatmentMixItem
 import com.adilfarm.app.domain.model.WorkRecord
 import org.json.JSONArray
 import org.json.JSONObject
@@ -105,7 +106,23 @@ class LocalGardenStorage(context: Context) {
                             cost = o.optDouble("cost", 0.0),
                             note = o.optString("note"),
                             updatedAt = o.optLong("updatedAt"),
-                            schemaVersion = o.optInt("schemaVersion", 1)
+                            schemaVersion = o.optInt("schemaVersion", 1),
+                            items = buildList {
+                                val itemsArr = o.optJSONArray("items")
+                                if (itemsArr != null) {
+                                    for (j in 0 until itemsArr.length()) {
+                                        val io = itemsArr.getJSONObject(j)
+                                        add(
+                                            TreatmentMixItem(
+                                                productName = io.optString("productName"),
+                                                quantity = io.optDouble("quantity", 0.0),
+                                                unit = io.optString("unit"),
+                                                cost = io.optDouble("cost", 0.0)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                         )
                     )
                 }
@@ -236,6 +253,18 @@ class LocalGardenStorage(context: Context) {
                     put("note", r.note)
                     put("updatedAt", r.updatedAt)
                     put("schemaVersion", r.schemaVersion)
+                    if (r.items.isNotEmpty()) {
+                        put("items", JSONArray().apply {
+                            r.items.forEach { itItem ->
+                                put(JSONObject().apply {
+                                    put("productName", itItem.productName)
+                                    put("quantity", itItem.quantity)
+                                    put("unit", itItem.unit)
+                                    put("cost", itItem.cost)
+                                })
+                            }
+                        })
+                    }
                 })
             }
         })

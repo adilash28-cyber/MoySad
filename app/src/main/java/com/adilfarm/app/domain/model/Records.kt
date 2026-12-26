@@ -49,6 +49,13 @@ enum class MeasurementUnit(val shortLabel: String) {
 /**
  * 5.3. Лечение / Удобрение — один общий раздел с выбором типа.
  */
+data class TreatmentMixItem(
+    val productName: String = "",
+    val quantity: Double = 0.0,
+    val unit: String = MeasurementUnit.LITERS.name,
+    val cost: Double = 0.0
+)
+
 data class TreatmentFertilizerRecord(
     val id: String = "",
     val fieldId: String = "",
@@ -60,8 +67,23 @@ data class TreatmentFertilizerRecord(
     val cost: Double = 0.0,
     val note: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
-    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION,
+    val items: List<TreatmentMixItem> = emptyList()
 )
+
+fun TreatmentFertilizerRecord.effectiveItems(): List<TreatmentMixItem> =
+    if (items.isNotEmpty()) {
+        items
+    } else {
+        listOf(
+            TreatmentMixItem(
+                productName = productName,
+                quantity = quantity,
+                unit = unit,
+                cost = cost
+            )
+        )
+    }
 
 /**
  * Прочие расходы (инструменты, перчатки, мелкие покупки для хозяйства).

@@ -1,6 +1,7 @@
 package com.adilfarm.app.ui.screens.field
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
@@ -67,6 +68,17 @@ import androidx.compose.ui.unit.sp
 import com.adilfarm.app.domain.model.MeasurementUnit
 import com.adilfarm.app.domain.model.SectionLimits
 import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
+import com.adilfarm.app.ui.components.SoftGreenStrip
+import com.adilfarm.app.ui.components.GoldCoinsIcon
+import com.adilfarm.app.domain.model.effectiveItems
+import com.adilfarm.app.domain.model.TreatmentMixItem
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
 import com.adilfarm.app.domain.model.TreatmentFertilizerType
 import com.adilfarm.app.ui.components.farmTextFieldColors
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
@@ -77,7 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.adilfarm.app.ui.components.SoftGreenTag
 import com.adilfarm.app.ui.components.CardVerticalDivider
 import com.adilfarm.app.ui.components.CardMoreMenu
-import com.adilfarm.app.ui.components.CardIconBadge
+import com.adilfarm.app.ui.components.CardImageBadge
 import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.components.CardAmountStrip
 import androidx.compose.material3.FilterChipDefaults
@@ -216,56 +228,50 @@ fun TreatmentFertilizerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = selectedFilter == null,
-                    onClick = { selectedFilter = null },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = DarkGreen,
-                        selectedLabelColor = SurfaceWhite,
-                        containerColor = SurfaceWhite,
-                        labelColor = DarkGreen
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = selectedFilter == null,
-                        borderColor = CardBorder,
-                        selectedBorderColor = DarkGreen
-                    ),
-                    label = { Text("${strings.all} ($allCount)", maxLines = 1, softWrap = false, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                )
+                val allSelected = selectedFilter == null
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (allSelected) DarkGreen else SurfaceWhite)
+                        .border(1.dp, if (allSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
+                        .clickable { selectedFilter = null }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "${strings.all} ($allCount)",
+                        color = if (allSelected) SurfaceWhite else DarkGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
                 TreatmentFertilizerType.entries.forEach { type ->
                     val isSelected = selectedFilter == type
                     val count = if (type == TreatmentFertilizerType.FERTILIZER) fertilizerCount else protectionCount
                     val chipText = if (type == TreatmentFertilizerType.FERTILIZER) strings.fertilizer else strings.protection
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedFilter = type },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = DarkGreen,
-                            selectedLabelColor = SurfaceWhite,
-                            containerColor = SurfaceWhite,
-                            labelColor = DarkGreen
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = CardBorder,
-                            selectedBorderColor = DarkGreen
-                        ),
-                        label = {
-                            Text(
-                                text = "$chipText ($count)",
-                                maxLines = 1,
-                                softWrap = false,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) DarkGreen else SurfaceWhite)
+                            .border(1.dp, if (isSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
+                            .clickable { selectedFilter = type }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "$chipText ($count)",
+                            color = if (isSelected) SurfaceWhite else DarkGreen,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
@@ -299,7 +305,10 @@ fun TreatmentFertilizerScreen(
                         }
                         val unitLabel = if (record.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
 
-                        val isFertilizer = record.type == TreatmentFertilizerType.FERTILIZER.name
+                        val mixItems = record.effectiveItems()
+                        val isMix = mixItems.size >= 2
+                        var expandedBreakdown by remember(record.id) { mutableStateOf(false) }
+
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
@@ -315,12 +324,9 @@ fun TreatmentFertilizerScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    CardIconBadge(
-                                        icon = if (isFertilizer) Icons.Outlined.Eco else Icons.Outlined.Shield,
-                                        tint = DarkGreen
-                                    )
+                                    CardImageBadge(resId = R.drawable.ic_section_treatment)
                                     Spacer(modifier = Modifier.width(12.dp))
-                                    CardVerticalDivider(heightDp = 62)
+                                    CardVerticalDivider(heightDp = if (isMix) 74 else 62)
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Box(
@@ -338,19 +344,35 @@ fun TreatmentFertilizerScreen(
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = record.productName,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = DarkGreen,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        CardDateMetaRow(
-                                            dateText = formatEpochDayShort(record.dateEpochDay),
-                                            extraText = "${formatNumber(record.quantity)} $unitLabel"
-                                        )
+                                        if (isMix) {
+                                            mixItems.forEach { item ->
+                                                val itemUnit = if (item.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
+                                                Text(
+                                                    text = "${item.productName} • ${formatNumber(item.quantity)} $itemUnit",
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = DarkGreen,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            CardDateMetaRow(dateText = formatEpochDayShort(record.dateEpochDay))
+                                        } else {
+                                            Text(
+                                                text = record.productName,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = DarkGreen,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            CardDateMetaRow(
+                                                dateText = formatEpochDayShort(record.dateEpochDay),
+                                                extraText = "${formatNumber(record.quantity)} $unitLabel"
+                                            )
+                                        }
                                         if (record.note.isNotBlank()) {
                                             Spacer(modifier = Modifier.height(3.dp))
                                             Text(
@@ -373,11 +395,87 @@ fun TreatmentFertilizerScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
-                                CardAmountStrip(
-                                    label = strings.costLabel,
-                                    amountText = formatMoney(record.cost),
-                                    amountColor = DangerRed
-                                )
+                                if (isMix) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(SoftGreenStrip)
+                                            .clickable { expandedBreakdown = !expandedBreakdown }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        GoldCoinsIcon(modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = strings.costLabel,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = PrimaryText,
+                                            maxLines = 1
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = formatMoney(record.cost),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DangerRed,
+                                            maxLines = 1
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = if (expandedBreakdown) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = DarkGreen,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    AnimatedVisibility(visible = expandedBreakdown) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFFF8FBF7))
+                                                .border(1.dp, CardBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            mixItems.forEach { item ->
+                                                val itemUnit = if (item.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "${item.productName} (${formatNumber(item.quantity)} $itemUnit)",
+                                                        fontSize = 13.sp,
+                                                        color = PrimaryText,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(
+                                                        text = formatMoney(item.cost),
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = DangerRed,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    CardAmountStrip(
+                                        label = strings.costLabel,
+                                        amountText = formatMoney(record.cost),
+                                        amountColor = DangerRed
+                                    )
+                                }
                             }
                         }
                     }
@@ -414,6 +512,18 @@ fun TreatmentFertilizerScreen(
     }
 }
 
+private class EditableMixRow(
+    initialName: String = "",
+    initialQty: String = "",
+    initialUnit: MeasurementUnit = MeasurementUnit.LITERS,
+    initialCost: String = ""
+) {
+    var name by mutableStateOf(initialName)
+    var qtyText by mutableStateOf(initialQty)
+    var unit by mutableStateOf(initialUnit)
+    var costText by mutableStateOf(initialCost)
+}
+
 @Composable
 private fun TreatmentFormDialog(
     fieldId: String,
@@ -431,24 +541,33 @@ private fun TreatmentFormDialog(
             }
         )
     }
-    var selectedUnit by remember {
-        mutableStateOf(
-            if (initial?.unit == MeasurementUnit.KILOGRAMS.name) {
-                MeasurementUnit.KILOGRAMS
-            } else {
-                MeasurementUnit.LITERS
-            }
-        )
-    }
     var dateEpochDay by remember {
         mutableStateOf(initial?.dateEpochDay ?: LocalDate.now().toEpochDay())
     }
-    var productName by remember { mutableStateOf(initial?.productName ?: "") }
-    var quantityText by remember { mutableStateOf(toEditableNumberString(initial?.quantity)) }
-    var costText by remember { mutableStateOf(toEditableNumberString(initial?.cost)) }
+    val rows = remember {
+        mutableStateListOf<EditableMixRow>().apply {
+            if (initial != null) {
+                initial.effectiveItems().forEach { item ->
+                    val u = if (item.unit == MeasurementUnit.KILOGRAMS.name) MeasurementUnit.KILOGRAMS else MeasurementUnit.LITERS
+                    add(
+                        EditableMixRow(
+                            initialName = item.productName,
+                            initialQty = toEditableNumberString(item.quantity),
+                            initialUnit = u,
+                            initialCost = toEditableNumberString(item.cost)
+                        )
+                    )
+                }
+            } else {
+                add(EditableMixRow())
+            }
+        }
+    }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     val strings = S
     var errorText by remember { mutableStateOf<String?>(null) }
+
+    val totalMixCost = rows.sumOf { parseDecimalInput(it.costText) ?: 0.0 }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -464,7 +583,12 @@ private fun TreatmentFormDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (lockedType == null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TreatmentFertilizerType.entries.forEach { type ->
@@ -482,50 +606,139 @@ private fun TreatmentFormDialog(
                     onDateSelected = { dateEpochDay = it },
                     allowFutureDates = false
                 )
-                OutlinedTextField(
-                    value = productName,
-                    onValueChange = { productName = it },
-                    label = { Text(strings.productOrFertRequired) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = farmTextFieldColors()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = quantityText,
-                        onValueChange = { input ->
-                            quantityText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
-                        },
-                        label = { Text(strings.qtyRequired) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        visualTransformation = ThousandsSeparatorVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = farmTextFieldColors()
-                    )
-                    MeasurementUnit.entries.forEach { unit ->
-                        FilterChip(
-                            selected = selectedUnit == unit,
-                            onClick = { selectedUnit = unit },
-                            label = { Text(if (unit == MeasurementUnit.KILOGRAMS) strings.unitKg else strings.unitL) }
+
+                rows.forEachIndexed { index, row ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (rows.size > 1) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF6FAF5))
+                                        .border(1.dp, CardBorder.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                                        .padding(10.dp)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (rows.size > 1) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "#${index + 1}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DarkGreen
+                                )
+                                IconButton(
+                                    onClick = { rows.removeAt(index) },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = strings.delete,
+                                        tint = DangerRed,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = row.name,
+                            onValueChange = { row.name = it },
+                            label = { Text(strings.productOrFertRequired) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = farmTextFieldColors()
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = row.qtyText,
+                                onValueChange = { input ->
+                                    row.qtyText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
+                                },
+                                label = { Text(strings.qtyRequired) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                visualTransformation = ThousandsSeparatorVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = farmTextFieldColors()
+                            )
+                            MeasurementUnit.entries.forEach { unit ->
+                                FilterChip(
+                                    selected = row.unit == unit,
+                                    onClick = { row.unit = unit },
+                                    label = { Text(if (unit == MeasurementUnit.KILOGRAMS) strings.unitKg else strings.unitL) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = row.costText,
+                            onValueChange = { input ->
+                                row.costText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
+                            },
+                            label = { Text(strings.costRequired) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            visualTransformation = ThousandsSeparatorVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = farmTextFieldColors()
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = costText,
-                    onValueChange = { input ->
-                        costText = input.filter { c -> c.isDigit() || c == '.' || c == ',' || c == ' ' }
-                    },
-                    label = { Text(strings.costRequired) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    visualTransformation = ThousandsSeparatorVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+
+                OutlinedButton(
+                    onClick = { rows.add(EditableMixRow()) },
                     shape = RoundedCornerShape(12.dp),
-                    colors = farmTextFieldColors()
-                )
+                    border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = PrimaryGreen.copy(alpha = 0.08f),
+                        contentColor = DarkGreen
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.addAnotherProduct, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+
+                if (rows.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SoftGreenStrip)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.mixTotalLabel,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText
+                        )
+                        Text(
+                            text = formatMoney(totalMixCost),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DangerRed
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -547,31 +760,47 @@ private fun TreatmentFormDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val qty = parseDecimalInput(quantityText)
-                    val cost = parseDecimalInput(costText)
-                    if (productName.isBlank()) {
-                        errorText = strings.errEnterTreatmentName
-                        return@Button
+                    val parsedItems = mutableListOf<TreatmentMixItem>()
+                    for (row in rows) {
+                        val qty = parseDecimalInput(row.qtyText)
+                        val cost = parseDecimalInput(row.costText)
+                        if (row.name.isBlank()) {
+                            errorText = strings.errEnterTreatmentName
+                            return@Button
+                        }
+                        if (qty == null || qty <= 0.0) {
+                            errorText = strings.errEnterQty
+                            return@Button
+                        }
+                        if (cost == null || cost < 0.0) {
+                            errorText = strings.errEnterCost
+                            return@Button
+                        }
+                        parsedItems.add(
+                            TreatmentMixItem(
+                                productName = row.name.trim(),
+                                quantity = qty,
+                                unit = row.unit.name,
+                                cost = cost
+                            )
+                        )
                     }
-                    if (qty == null || qty <= 0.0) {
-                        errorText = strings.errEnterQty
-                        return@Button
-                    }
-                    if (cost == null || cost < 0.0) {
-                        errorText = strings.errEnterCost
-                        return@Button
-                    }
+                    val first = parsedItems.first()
+                    val isMix = parsedItems.size >= 2
+                    val summaryName = if (isMix) parsedItems.joinToString(" + ") { it.productName } else first.productName
+                    val totalCost = parsedItems.sumOf { it.cost }
                     onSave(
                         TreatmentFertilizerRecord(
                             id = initial?.id ?: "",
                             fieldId = fieldId,
                             type = selectedType.name,
                             dateEpochDay = dateEpochDay,
-                            productName = productName.trim(),
-                            quantity = qty,
-                            unit = selectedUnit.name,
-                            cost = cost,
-                            note = note.trim()
+                            productName = summaryName,
+                            quantity = first.quantity,
+                            unit = first.unit,
+                            cost = totalCost,
+                            note = note.trim(),
+                            items = if (isMix) parsedItems else emptyList()
                         )
                     )
                 },
