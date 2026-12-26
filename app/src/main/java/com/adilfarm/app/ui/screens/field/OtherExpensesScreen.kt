@@ -68,7 +68,7 @@ import com.adilfarm.app.ui.components.formatEpochDayShort
 import androidx.compose.ui.text.style.TextOverflow
 import com.adilfarm.app.ui.components.CardVerticalDivider
 import com.adilfarm.app.ui.components.CardMoreMenu
-import com.adilfarm.app.ui.components.CardImageBadge
+import com.adilfarm.app.ui.components.CardEmblemWithDate
 import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.components.CardAmountStrip
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -179,9 +179,12 @@ fun OtherExpensesScreen(
                         color = DarkGreen
                     )
                     Text(
-                        text = fieldName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SecondaryText
+                        text = "$fieldName (${records.size})",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = PrimaryText.copy(alpha = 0.78f)
                     )
                 }
             }
@@ -226,7 +229,7 @@ fun OtherExpensesScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    CardImageBadge(resId = R.drawable.ic_section_other_expense)
+                                    CardEmblemWithDate(resId = R.drawable.ic_section_other_expense, dateText = formatEpochDayShort(record.dateEpochDay))
                                     Spacer(modifier = Modifier.width(12.dp))
                                     CardVerticalDivider(heightDp = 48)
                                     Spacer(modifier = Modifier.width(12.dp))
@@ -239,8 +242,7 @@ fun OtherExpensesScreen(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        CardDateMetaRow(dateText = formatEpochDayShort(record.dateEpochDay))
+
                                         if (record.note.isNotBlank()) {
                                             Spacer(modifier = Modifier.height(3.dp))
                                             Text(

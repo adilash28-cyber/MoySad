@@ -3,11 +3,16 @@ package com.adilfarm.app.ui.screens.field
 import com.adilfarm.app.ui.components.formatLocalDate
 import com.adilfarm.app.ui.components.formatLocalDateShort
 import com.adilfarm.app.ui.components.GoldCoinsIcon
+import com.adilfarm.app.domain.model.effectiveItems
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.animation.AnimatedVisibility
 import com.adilfarm.app.ui.i18n.AppLanguage
 import com.adilfarm.app.ui.i18n.LocalAppLanguage
 import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,10 +114,11 @@ fun ReportScreen(
 
     val currentLang = LocalAppLanguage.current
     val today = LocalDate.now()
-    val jan1 = formatLocalDate(LocalDate.of(selectedYear, 1, 1), currentLang)
-    val dec31 = formatLocalDate(LocalDate.of(selectedYear, 12, 31), currentLang)
+    val shortNumFmt = DateTimeFormatter.ofPattern("dd/MM/yy")
+    val jan1 = LocalDate.of(selectedYear, 1, 1).format(shortNumFmt)
+    val dec31 = LocalDate.of(selectedYear, 12, 31).format(shortNumFmt)
     val periodText = if (selectedYear == today.year) {
-        "$jan1 — ${formatLocalDate(today, currentLang)}"
+        "$jan1 — ${today.format(shortNumFmt)}"
     } else {
         "$jan1 — $dec31"
     }
@@ -299,23 +305,52 @@ fun ReportScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // Переключатель вкладок: Финансы / Полив
+            // Переключатель вкладок: Финансы / Полив (в стиле Защита и удобрения)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    label = { Text(strings.tabFinance) },
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    label = { Text(strings.secIrrigation) },
-                    modifier = Modifier.weight(1f)
-                )
+                val finSelected = selectedTab == 0
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (finSelected) DarkGreen else SurfaceWhite)
+                        .border(1.dp, if (finSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
+                        .clickable { selectedTab = 0 }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        text = strings.tabFinance,
+                        color = if (finSelected) SurfaceWhite else DarkGreen,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                val irrSelected = selectedTab == 1
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (irrSelected) DarkGreen else SurfaceWhite)
+                        .border(1.dp, if (irrSelected) DarkGreen else CardBorder, RoundedCornerShape(12.dp))
+                        .clickable { selectedTab = 1 }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        text = strings.secIrrigation,
+                        color = if (irrSelected) SurfaceWhite else DarkGreen,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -691,13 +726,26 @@ fun ReportScreen(
                 .map { rec ->
                     val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.saleDateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
-                    val total = rec.quantityKg * rec.pricePerKg
+                    val saleItems = rec.effectiveItems()
+                    val isMulti = saleItems.size >= 2
+                    val total = rec.totalAmount
+                    val subtitleStr = if (isMulti) {
+                        "$plotPrefix$dateStr"
+                    } else {
+                        "$plotPrefix$dateStr • ${formatNumber(rec.quantityKg)} ${strings.unitKg} × ${formatMoney(rec.pricePerKg)}"
+                    }
+                    val breakdownList = if (isMulti) {
+                        saleItems.map { item ->
+                            "${item.productName} (${formatNumber(item.quantityKg)} ${strings.unitKg} × ${formatMoney(item.pricePerKg)})" to formatMoney(item.totalAmount)
+                        }
+                    } else emptyList()
                     ReportDetailRow(
                         title = rec.productName.ifBlank { strings.secHarvest },
-                        subtitle = "$plotPrefix$dateStr • ${rec.quantityKg} ${strings.unitKg} × ${formatMoney(rec.pricePerKg)}",
+                        subtitle = subtitleStr,
                         amount = formatMoney(total),
                         isIncome = true,
-                        note = rec.note
+                        note = rec.note,
+                        breakdown = breakdownList
                     )
                 }
 
@@ -723,14 +771,28 @@ fun ReportScreen(
                     val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.dateEpochDay), currentLang)
                     val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
                     val typeLabel = if (rec.type == TreatmentFertilizerType.FERTILIZER.name) strings.fertilizer else strings.protection
+                    val mixItems = rec.effectiveItems()
+                    val isMix = mixItems.size >= 2
                     val unitLabel = if (rec.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
                     val namePart = rec.productName.ifBlank { typeLabel }
+                    val subtitleStr = if (isMix) {
+                        "$plotPrefix$dateStr"
+                    } else {
+                        "$plotPrefix$dateStr • ${rec.quantity} $unitLabel"
+                    }
+                    val breakdownList = if (isMix) {
+                        mixItems.map { item ->
+                            val iu = if (item.unit == MeasurementUnit.KILOGRAMS.name) strings.unitKg else strings.unitL
+                            "${item.productName} (${item.quantity} $iu)" to formatMoney(item.cost)
+                        }
+                    } else emptyList()
                     ReportDetailRow(
                         title = "$typeLabel: $namePart",
-                        subtitle = "$plotPrefix$dateStr • ${rec.quantity} $unitLabel",
+                        subtitle = subtitleStr,
                         amount = formatMoney(rec.cost),
                         isIncome = false,
-                        note = rec.note
+                        note = rec.note,
+                        breakdown = breakdownList
                     )
                 }
 
@@ -777,8 +839,14 @@ fun ReportScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items.forEachIndexed { idx, row ->
+                            var rowExpanded by remember(openCategory, idx) { mutableStateOf(false) }
+                            val hasBreakdown = row.breakdown.isNotEmpty()
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (hasBreakdown) Modifier.clickable { rowExpanded = !rowExpanded } else Modifier
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Row(
@@ -793,12 +861,55 @@ fun ReportScreen(
                                         color = PrimaryText,
                                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                                     )
-                                    Text(
-                                        text = row.amount,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (row.isIncome) DarkGreen else DangerRed
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = row.amount,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (row.isIncome) DarkGreen else DangerRed
+                                        )
+                                        if (hasBreakdown) {
+                                            Icon(
+                                                imageVector = if (rowExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                tint = DarkGreen,
+                                                modifier = Modifier.size(18.dp).padding(start = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (hasBreakdown) {
+                                    AnimatedVisibility(visible = rowExpanded) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 4.dp, bottom = 2.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(LightGreen.copy(alpha = 0.6f))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            row.breakdown.forEach { (itemLabel, itemCost) ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = itemLabel,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = PrimaryText,
+                                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                                    )
+                                                    Text(
+                                                        text = itemCost,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (row.isIncome) DarkGreen else DangerRed
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 Text(
                                     text = row.subtitle,
@@ -841,7 +952,8 @@ private data class ReportDetailRow(
     val subtitle: String,
     val amount: String,
     val isIncome: Boolean,
-    val note: String
+    val note: String,
+    val breakdown: List<Pair<String, String>> = emptyList()
 )
 
 @Composable

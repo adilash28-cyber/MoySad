@@ -187,9 +187,12 @@ fun IrrigationScreen(
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • ${records.size}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SecondaryText
+                        text = "$fieldName (${records.size})",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = PrimaryText.copy(alpha = 0.78f)
                     )
                 }
             }

@@ -89,7 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.adilfarm.app.ui.components.SoftGreenTag
 import com.adilfarm.app.ui.components.CardVerticalDivider
 import com.adilfarm.app.ui.components.CardMoreMenu
-import com.adilfarm.app.ui.components.CardImageBadge
+import com.adilfarm.app.ui.components.CardEmblemWithDate
 import com.adilfarm.app.ui.components.CardDateMetaRow
 import com.adilfarm.app.ui.components.CardAmountStrip
 import androidx.compose.material3.FilterChipDefaults
@@ -210,9 +210,12 @@ fun TreatmentFertilizerScreen(
                         color = DarkGreen
                     )
                     Text(
-                        text = "$fieldName • ${records.size}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SecondaryText
+                        text = "$fieldName (${records.size})",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = PrimaryText.copy(alpha = 0.78f)
                     )
                 }
             }
@@ -324,7 +327,7 @@ fun TreatmentFertilizerScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    CardImageBadge(resId = R.drawable.ic_section_treatment)
+                                    CardEmblemWithDate(resId = R.drawable.ic_section_treatment, dateText = formatEpochDayShort(record.dateEpochDay))
                                     Spacer(modifier = Modifier.width(12.dp))
                                     CardVerticalDivider(heightDp = if (isMix) 74 else 62)
                                     Spacer(modifier = Modifier.width(12.dp))
@@ -356,8 +359,6 @@ fun TreatmentFertilizerScreen(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            CardDateMetaRow(dateText = formatEpochDayShort(record.dateEpochDay))
                                         } else {
                                             Text(
                                                 text = record.productName,
@@ -368,9 +369,12 @@ fun TreatmentFertilizerScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
-                                            CardDateMetaRow(
-                                                dateText = formatEpochDayShort(record.dateEpochDay),
-                                                extraText = "${formatNumber(record.quantity)} $unitLabel"
+                                            Text(
+                                                text = "${formatNumber(record.quantity)} $unitLabel",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = SecondaryText,
+                                                maxLines = 1
                                             )
                                         }
                                         if (record.note.isNotBlank()) {

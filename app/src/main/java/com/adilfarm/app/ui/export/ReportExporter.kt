@@ -14,6 +14,7 @@ import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import com.adilfarm.app.domain.model.MeasurementUnit
 import com.adilfarm.app.domain.model.TreatmentFertilizerType
+import com.adilfarm.app.domain.model.effectiveItems
 import com.adilfarm.app.ui.i18n.AppLanguage
 import com.adilfarm.app.ui.i18n.LanguageManager
 import com.adilfarm.app.ui.viewmodel.GardenUiState
@@ -514,21 +515,24 @@ object ReportExporter {
             val harvSum = data.harvest
                 .filter { LocalDate.ofEpochDay(it.saleDateEpochDay).monthValue == m }
                 .fold(BigDecimal.ZERO) { a, r ->
-                    a.add(BigDecimal.valueOf(r.quantityKg).multiply(BigDecimal.valueOf(r.pricePerKg)))
+                    r.effectiveItems().fold(a) { inner, itItem ->
+                        inner.add(BigDecimal.valueOf(itItem.quantityKg).multiply(BigDecimal.valueOf(itItem.pricePerKg)))
+                    }
                 }
                 .toDouble()
 
             val alt = (m % 2 == 0)
             val txtS = if (alt) 3 else 0
             val numS = if (alt) 6 else 5
+            val expS = if (alt) 10 else 9
             rows.add(
                 listOf(
                     XCell.Str(data.t.months[m - 1], txtS),
                     XCell.Str(formatDuration(irrMin), txtS),
                     XCell.Num(irrMin.toDouble(), numS),
-                    XCell.Num(workSum, numS),
-                    XCell.Num(treatSum, numS),
-                    XCell.Num(otherSum, numS),
+                    XCell.Num(workSum, expS),
+                    XCell.Num(treatSum, expS),
+                    XCell.Num(otherSum, expS),
                     XCell.Num(harvSum, numS)
                 )
             )
@@ -540,16 +544,16 @@ object ReportExporter {
                 XCell.Str(data.t.totalForYear, 4),
                 XCell.Str(formatDuration(totalIrrMin), 4),
                 XCell.Formula("SUM(C$firstMonthRow:C$lastMonthRow)", 7),
-                XCell.Formula("SUM(D$firstMonthRow:D$lastMonthRow)", 7),
-                XCell.Formula("SUM(E$firstMonthRow:E$lastMonthRow)", 7),
-                XCell.Formula("SUM(F$firstMonthRow:F$lastMonthRow)", 7),
+                XCell.Formula("SUM(D$firstMonthRow:D$lastMonthRow)", 11),
+                XCell.Formula("SUM(E$firstMonthRow:E$lastMonthRow)", 11),
+                XCell.Formula("SUM(F$firstMonthRow:F$lastMonthRow)", 11),
                 XCell.Formula("SUM(G$firstMonthRow:G$lastMonthRow)", 7)
             )
         )
         val totalRow = rows.size // 17
         rows.add(emptyList())
         rows.add(listOf(XCell.Str(data.t.finalResult, 2), XCell.Str(data.t.valueCol, 2)))
-        rows.add(listOf(XCell.Str(data.t.totalExpensesFormulaLabel, 0), XCell.Formula("D$totalRow+E$totalRow+F$totalRow", 5)))
+        rows.add(listOf(XCell.Str(data.t.totalExpensesFormulaLabel, 0), XCell.Formula("D$totalRow+E$totalRow+F$totalRow", 9)))
         val expRow = rows.size // 20
         rows.add(listOf(XCell.Str(data.t.revenueHarvest, 3), XCell.Formula("G$totalRow", 6)))
         val revRow = rows.size // 21
@@ -628,7 +632,7 @@ object ReportExporter {
                     XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
                     XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
                     XCell.Str(r.workType, txtS),
-                    XCell.Num(r.totalCost, numS),
+                    XCell.Num(r.totalCost, if (alt) 10 else 9),
                     XCell.Str(r.note, txtS)
                 )
             )
@@ -640,7 +644,7 @@ object ReportExporter {
                 XCell.Str("", 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
-                if (data.works.isEmpty()) XCell.Num(0.0, 7) else XCell.Formula("SUM(E$firstRow:E$lastRow)", 7),
+                if (data.works.isEmpty()) XCell.Num(0.0, 11) else XCell.Formula("SUM(E$firstRow:E$lastRow)", 11),
                 XCell.Str("", 4)
             )
         )
@@ -679,7 +683,7 @@ object ReportExporter {
                     XCell.Str(r.productName, txtS),
                     XCell.Num(r.quantity, numS),
                     XCell.Str(unitLabel, txtS),
-                    XCell.Num(r.cost, numS),
+                    XCell.Num(r.cost, if (alt) 10 else 9),
                     XCell.Str(r.note, txtS)
                 )
             )
@@ -689,8 +693,8 @@ object ReportExporter {
             listOf(
                 XCell.Str(data.t.totalProtection, 3), XCell.Str("", 3), XCell.Str("", 3),
                 XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3),
-                if (data.treatments.isEmpty()) XCell.Num(0.0, 6)
-                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"${data.t.typeProtection}\",H$firstRow:H$lastRow)", 6),
+                if (data.treatments.isEmpty()) XCell.Num(0.0, 10)
+                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"${data.t.typeProtection}\",H$firstRow:H$lastRow)", 10),
                 XCell.Str("", 3)
             )
         )
@@ -698,8 +702,8 @@ object ReportExporter {
             listOf(
                 XCell.Str(data.t.totalFertilizer, 3), XCell.Str("", 3), XCell.Str("", 3),
                 XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3), XCell.Str("", 3),
-                if (data.treatments.isEmpty()) XCell.Num(0.0, 6)
-                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"${data.t.typeFertilizer}\",H$firstRow:H$lastRow)", 6),
+                if (data.treatments.isEmpty()) XCell.Num(0.0, 10)
+                else XCell.Formula("SUMIF(D$firstRow:D$lastRow,\"${data.t.typeFertilizer}\",H$firstRow:H$lastRow)", 10),
                 XCell.Str("", 3)
             )
         )
@@ -707,8 +711,8 @@ object ReportExporter {
             listOf(
                 XCell.Str(data.t.totalAll, 4), XCell.Str("", 4), XCell.Str("", 4),
                 XCell.Str("", 4), XCell.Str("", 4), XCell.Str("", 4), XCell.Str("", 4),
-                if (data.treatments.isEmpty()) XCell.Num(0.0, 7)
-                else XCell.Formula("SUM(H$firstRow:H$lastRow)", 7),
+                if (data.treatments.isEmpty()) XCell.Num(0.0, 11)
+                else XCell.Formula("SUM(H$firstRow:H$lastRow)", 11),
                 XCell.Str("", 4)
             )
         )
@@ -739,7 +743,7 @@ object ReportExporter {
                     XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
                     XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
                     XCell.Str(r.title, txtS),
-                    XCell.Num(r.cost, numS),
+                    XCell.Num(r.cost, if (alt) 10 else 9),
                     XCell.Str(r.note, txtS)
                 )
             )
@@ -751,7 +755,7 @@ object ReportExporter {
                 XCell.Str("", 4),
                 XCell.Str("", 4),
                 XCell.Str("", 4),
-                if (data.otherExpenses.isEmpty()) XCell.Num(0.0, 7) else XCell.Formula("SUM(E$firstRow:E$lastRow)", 7),
+                if (data.otherExpenses.isEmpty()) XCell.Num(0.0, 11) else XCell.Formula("SUM(E$firstRow:E$lastRow)", 11),
                 XCell.Str("", 4)
             )
         )
@@ -774,23 +778,27 @@ object ReportExporter {
             )
         )
         val firstRow = rows.size + 1
-        data.harvest.forEachIndexed { i, r ->
-            val alt = i % 2 == 1
-            val txtS = if (alt) 3 else 0
-            val numS = if (alt) 6 else 5
-            val rowNum = firstRow + i
-            rows.add(
-                listOf(
-                    XCell.Str(formatEpochDay(r.saleDateEpochDay), txtS),
-                    XCell.Str(monthLabel(r.saleDateEpochDay, data.t), txtS),
-                    XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
-                    XCell.Str(r.productName, txtS),
-                    XCell.Num(r.quantityKg, numS),
-                    XCell.Num(r.pricePerKg, numS),
-                    XCell.Formula("E$rowNum*F$rowNum", numS),
-                    XCell.Str(r.note, txtS)
+        var rowCounter = 0
+        data.harvest.forEach { r ->
+            r.effectiveItems().forEach { item ->
+                val alt = rowCounter % 2 == 1
+                val txtS = if (alt) 3 else 0
+                val numS = if (alt) 6 else 5
+                val rowNum = firstRow + rowCounter
+                rows.add(
+                    listOf(
+                        XCell.Str(formatEpochDay(r.saleDateEpochDay), txtS),
+                        XCell.Str(monthLabel(r.saleDateEpochDay, data.t), txtS),
+                        XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
+                        XCell.Str(item.productName, txtS),
+                        XCell.Num(item.quantityKg, numS),
+                        XCell.Num(item.pricePerKg, numS),
+                        XCell.Formula("E$rowNum*F$rowNum", numS),
+                        XCell.Str(r.note, txtS)
+                    )
                 )
-            )
+                rowCounter++
+            }
         }
         val lastRow = rows.size
         // Намеренно не суммируем килограммы разных культур — только общую выручку!
@@ -859,12 +867,14 @@ object ReportExporter {
   <numFmts count="1">
     <numFmt numFmtId="164" formatCode="#,##0.##"/>
   </numFmts>
-  <fonts count="5">
+  <fonts count="7">
     <font><sz val="11"/><color rgb="FF233026"/><name val="Calibri"/></font>
     <font><b/><sz val="14"/><color rgb="FF174F2B"/><name val="Calibri"/></font>
     <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
     <font><b/><sz val="11"/><color rgb="FF174F2B"/><name val="Calibri"/></font>
     <font><sz val="10"/><color rgb="FF647066"/><name val="Calibri"/></font>
+    <font><sz val="11"/><color rgb="FFC62828"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FFC62828"/><name val="Calibri"/></font>
   </fonts>
   <fills count="4">
     <fill><patternFill patternType="none"/></fill>
@@ -883,7 +893,7 @@ object ReportExporter {
     </border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="9">
+  <cellXfs count="12">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/>
     <xf numFmtId="0" fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
@@ -893,6 +903,9 @@ object ReportExporter {
     <xf numFmtId="164" fontId="0" fillId="3" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="164" fontId="3" fillId="3" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="0" fontId="4" fillId="0" borderId="0" applyFont="1"/>
+    <xf numFmtId="164" fontId="5" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="5" fillId="3" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="6" fillId="3" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
   </cellXfs>
 </styleSheet>"""
 
@@ -963,6 +976,15 @@ object ReportExporter {
                 textSize = 9.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
+            val redPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#C62828")
+                textSize = 9.5f
+            }
+            val redBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#C62828")
+                textSize = 9.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
             val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 textSize = 9f
@@ -989,14 +1011,15 @@ object ReportExporter {
                 }
             }
 
-            fun drawRow(cols: List<Pair<String, Float>>, bg: Paint?, paint: Paint, rowH: Float = 18f) {
+            fun drawRow(cols: List<Pair<String, Float>>, bg: Paint?, paint: Paint, rowH: Float = 18f, lastColPaint: Paint? = null) {
                 newPageIfNeeded(rowH + 4f)
                 bg?.let { canvas.drawRect(margin, y, margin + contentWidth, y + rowH, it) }
                 var x = margin + 6f
-                cols.forEach { (txt, w) ->
+                cols.forEachIndexed { idx, (txt, w) ->
                     val maxChars = (w / 5.1f).toInt().coerceAtLeast(4)
                     val shown = if (txt.length > maxChars) txt.take(maxChars - 1) + "…" else txt
-                    canvas.drawText(shown, x, y + rowH - 5.5f, paint)
+                    val p = if (lastColPaint != null && idx == cols.lastIndex) lastColPaint else paint
+                    canvas.drawText(shown, x, y + rowH - 5.5f, p)
                     x += w
                 }
                 y += rowH
@@ -1016,7 +1039,9 @@ object ReportExporter {
             val otherTotal = data.otherExpenses.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }.toDouble()
             val totalExp = workTotal + treatTotal + otherTotal
             val harvestTotal = data.harvest.fold(BigDecimal.ZERO) { a, r ->
-                a.add(BigDecimal.valueOf(r.quantityKg).multiply(BigDecimal.valueOf(r.pricePerKg)))
+                r.effectiveItems().fold(a) { inner, itItem ->
+                    inner.add(BigDecimal.valueOf(itItem.quantityKg).multiply(BigDecimal.valueOf(itItem.pricePerKg)))
+                }
             }.toDouble()
             val net = harvestTotal - totalExp
 
@@ -1024,11 +1049,11 @@ object ReportExporter {
             y += 14f
             drawRow(listOf(data.t.indicatorCol to contentWidth * 0.65f, data.t.amount to contentWidth * 0.35f), fillHeader, headerTextPaint)
             drawRow(listOf(data.t.revenueHarvest to contentWidth * 0.65f, formatNum(harvestTotal) to contentWidth * 0.35f), null, textPaint)
-            drawRow(listOf(data.t.works to contentWidth * 0.65f, formatNum(workTotal) to contentWidth * 0.35f), fillAlt, textPaint)
-            drawRow(listOf(data.t.treatment to contentWidth * 0.65f, formatNum(treatTotal) to contentWidth * 0.35f), null, textPaint)
-            drawRow(listOf(data.t.otherExpenses to contentWidth * 0.65f, formatNum(otherTotal) to contentWidth * 0.35f), fillAlt, textPaint)
-            drawRow(listOf(data.t.totalExpensesLabel to contentWidth * 0.65f, formatNum(totalExp) to contentWidth * 0.35f), null, boldPaint)
-            drawRow(listOf(data.t.netResultLabel to contentWidth * 0.65f, formatNum(net) to contentWidth * 0.35f), fillAlt, boldPaint)
+            drawRow(listOf(data.t.works to contentWidth * 0.65f, formatNum(workTotal) to contentWidth * 0.35f), fillAlt, textPaint, lastColPaint = redPaint)
+            drawRow(listOf(data.t.treatment to contentWidth * 0.65f, formatNum(treatTotal) to contentWidth * 0.35f), null, textPaint, lastColPaint = redPaint)
+            drawRow(listOf(data.t.otherExpenses to contentWidth * 0.65f, formatNum(otherTotal) to contentWidth * 0.35f), fillAlt, textPaint, lastColPaint = redPaint)
+            drawRow(listOf(data.t.totalExpensesLabel to contentWidth * 0.65f, formatNum(totalExp) to contentWidth * 0.35f), null, boldPaint, lastColPaint = redBoldPaint)
+            drawRow(listOf(data.t.netResultLabel to contentWidth * 0.65f, formatNum(net) to contentWidth * 0.35f), fillAlt, boldPaint, lastColPaint = if (net < 0) redBoldPaint else null)
             y += 14f
 
             // Irrigation summary & dates
@@ -1074,7 +1099,7 @@ object ReportExporter {
                             r.workType to contentWidth * 0.38f,
                             formatNum(r.totalCost) to contentWidth * 0.20f
                         ),
-                        if (i % 2 == 1) fillAlt else null, textPaint
+                        if (i % 2 == 1) fillAlt else null, textPaint, lastColPaint = redPaint
                     )
                 }
                 y += 14f
@@ -1100,7 +1125,7 @@ object ReportExporter {
                             "${formatNum(r.quantity)} $uLabel" to contentWidth * 0.15f,
                             formatNum(r.cost) to contentWidth * 0.19f
                         ),
-                        if (i % 2 == 1) fillAlt else null, textPaint
+                        if (i % 2 == 1) fillAlt else null, textPaint, lastColPaint = redPaint
                     )
                 }
                 y += 14f
@@ -1123,7 +1148,7 @@ object ReportExporter {
                             r.title to contentWidth * 0.38f,
                             formatNum(r.cost) to contentWidth * 0.20f
                         ),
-                        if (i % 2 == 1) fillAlt else null, textPaint
+                        if (i % 2 == 1) fillAlt else null, textPaint, lastColPaint = redPaint
                     )
                 }
                 y += 14f
@@ -1138,17 +1163,21 @@ object ReportExporter {
                     listOf(data.t.date to contentWidth * 0.16f, data.t.product to contentWidth * 0.30f, data.t.kgShort to contentWidth * 0.15f, data.t.priceKgShort to contentWidth * 0.17f, data.t.amount to contentWidth * 0.22f),
                     fillHeader, headerTextPaint
                 )
-                data.harvest.forEachIndexed { i, r ->
-                    drawRow(
-                        listOf(
-                            formatEpochDay(r.saleDateEpochDay) to contentWidth * 0.16f,
-                            r.productName to contentWidth * 0.30f,
-                            formatNum(r.quantityKg) to contentWidth * 0.15f,
-                            formatNum(r.pricePerKg) to contentWidth * 0.17f,
-                            formatNum(r.totalAmount) to contentWidth * 0.22f
-                        ),
-                        if (i % 2 == 1) fillAlt else null, textPaint
-                    )
+                var pdfRowIdx = 0
+                data.harvest.forEach { r ->
+                    r.effectiveItems().forEach { item ->
+                        drawRow(
+                            listOf(
+                                formatEpochDay(r.saleDateEpochDay) to contentWidth * 0.16f,
+                                item.productName to contentWidth * 0.30f,
+                                formatNum(item.quantityKg) to contentWidth * 0.15f,
+                                formatNum(item.pricePerKg) to contentWidth * 0.17f,
+                                formatNum(item.totalAmount) to contentWidth * 0.22f
+                            ),
+                            if (pdfRowIdx % 2 == 1) fillAlt else null, textPaint
+                        )
+                        pdfRowIdx++
+                    }
                 }
             }
 

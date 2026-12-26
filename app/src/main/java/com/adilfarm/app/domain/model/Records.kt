@@ -103,6 +103,15 @@ data class OtherExpenseRecord(
  * 5.4. Урожай (учёт продаж).
  * Общая сумма = quantityKg * pricePerKg.
  */
+data class HarvestSaleItem(
+    val productName: String = "",
+    val quantityKg: Double = 0.0,
+    val pricePerKg: Double = 0.0
+) {
+    val totalAmount: Double
+        get() = quantityKg * pricePerKg
+}
+
 data class HarvestSaleRecord(
     val id: String = "",
     val fieldId: String = "",
@@ -112,11 +121,29 @@ data class HarvestSaleRecord(
     val pricePerKg: Double = 0.0,
     val note: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
-    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION,
+    val items: List<HarvestSaleItem> = emptyList()
 ) {
     val totalAmount: Double
-        get() = quantityKg * pricePerKg
+        get() = if (items.isNotEmpty()) {
+            items.sumOf { it.quantityKg * it.pricePerKg }
+        } else {
+            quantityKg * pricePerKg
+        }
 }
+
+fun HarvestSaleRecord.effectiveItems(): List<HarvestSaleItem> =
+    if (items.isNotEmpty()) {
+        items
+    } else {
+        listOf(
+            HarvestSaleItem(
+                productName = productName,
+                quantityKg = quantityKg,
+                pricePerKg = pricePerKg
+            )
+        )
+    }
 
 /**
  * 5.5. Сводка отчёта (рассчитывается автоматически).

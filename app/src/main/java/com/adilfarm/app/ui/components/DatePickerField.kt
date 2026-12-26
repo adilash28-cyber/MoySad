@@ -64,8 +64,15 @@ private val hyMonthsGenitive = listOf(
     "հուլիսի", "օգոստոսի", "սեպտեմբերի", "հոկտեմբերի", "նոյեմբերի", "դեկտեմբերի"
 )
 
-private val ruShortDateFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMMM", Locale("ru", "RU"))
+private val ruMonthsShort = listOf(
+    "янв", "фев", "мар", "апр", "мая", "июн",
+    "июл", "авг", "сен", "окт", "ноя", "дек"
+)
+
+private val hyMonthsShort = listOf(
+    "Հունվ", "Փետ", "Մար", "Ապր", "Մայ", "Հուն",
+    "Հուլ", "Օգո", "Սեպ", "Հոկ", "Նոյ", "Դեկ"
+)
 
 fun formatLocalDate(date: LocalDate, language: AppLanguage): String {
     return if (language == AppLanguage.HY) {
@@ -77,12 +84,12 @@ fun formatLocalDate(date: LocalDate, language: AppLanguage): String {
 
 fun formatLocalDateShort(date: LocalDate, language: AppLanguage): String {
     val sameYear = date.year == LocalDate.now().year
-    if (!sameYear) return formatLocalDate(date, language)
-    return if (language == AppLanguage.HY) {
-        "${date.dayOfMonth} ${hyMonthsGenitive[date.monthValue - 1]}"
+    val month = if (language == AppLanguage.HY) {
+        hyMonthsShort[date.monthValue - 1]
     } else {
-        date.format(ruShortDateFormatter)
+        ruMonthsShort[date.monthValue - 1]
     }
+    return if (sameYear) "${date.dayOfMonth} $month" else "${date.dayOfMonth} $month ${date.year}"
 }
 
 @Composable

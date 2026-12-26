@@ -8,6 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -310,4 +312,28 @@ fun CardImageBadge(
             .size(48.dp)
             .clip(RoundedCornerShape(12.dp))
     )
+}
+
+@Composable
+fun CardEmblemWithDate(
+    @DrawableRes resId: Int,
+    dateText: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.width(56.dp)
+    ) {
+        CardImageBadge(resId = resId)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = dateText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = SecondaryText,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            lineHeight = 13.sp
+        )
+    }
 }

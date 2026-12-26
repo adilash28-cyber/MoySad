@@ -10,6 +10,7 @@ import com.adilfarm.app.data.repository.AuthRepository
 import com.adilfarm.app.data.repository.GardenRepository
 import com.adilfarm.app.domain.model.Field
 import com.adilfarm.app.domain.model.HarvestSaleRecord
+import com.adilfarm.app.domain.model.effectiveItems
 import com.adilfarm.app.domain.model.IrrigationRecord
 import com.adilfarm.app.domain.model.OtherExpenseRecord
 import com.adilfarm.app.domain.model.PlannerTask
@@ -80,8 +81,10 @@ data class GardenUiState(
 
     fun totalHarvestIncome(fieldId: String): Double =
         harvestForField(fieldId)
-            .fold(BigDecimal.ZERO) { acc, item ->
-                acc.add(BigDecimal.valueOf(item.quantityKg).multiply(BigDecimal.valueOf(item.pricePerKg)))
+            .fold(BigDecimal.ZERO) { acc, rec ->
+                rec.effectiveItems().fold(acc) { inner, itItem ->
+                    inner.add(BigDecimal.valueOf(itItem.quantityKg).multiply(BigDecimal.valueOf(itItem.pricePerKg)))
+                }
             }
             .toDouble()
 
@@ -106,8 +109,10 @@ data class GardenUiState(
 
         val harvestIncome = harvestRecords
             .filter { (fieldId == null || it.fieldId == fieldId) && it.saleDateEpochDay in start..end }
-            .fold(BigDecimal.ZERO) { acc, item ->
-                acc.add(BigDecimal.valueOf(item.quantityKg).multiply(BigDecimal.valueOf(item.pricePerKg)))
+            .fold(BigDecimal.ZERO) { acc, rec ->
+                rec.effectiveItems().fold(acc) { inner, itItem ->
+                    inner.add(BigDecimal.valueOf(itItem.quantityKg).multiply(BigDecimal.valueOf(itItem.pricePerKg)))
+                }
             }
             .toDouble()
 
