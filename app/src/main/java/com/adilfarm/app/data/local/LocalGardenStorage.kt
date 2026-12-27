@@ -1,6 +1,7 @@
 package com.adilfarm.app.data.local
 
 import android.content.Context
+import android.util.AtomicFile
 import com.adilfarm.app.domain.model.FarmType
 import com.adilfarm.app.domain.model.FeedItem
 import com.adilfarm.app.domain.model.FeedRecord
@@ -40,11 +41,27 @@ data class LocalGardenSnapshot(
  */
 class LocalGardenStorage(context: Context) {
     private val file = File(context.filesDir, "moysad_local_data_v1.json")
+    // Отдельное имя, чтобы не конфликтовать со служебным .bak внутри android.util.AtomicFile
+    private val backupFile = File(context.filesDir, "moysad_local_data_v1.backup.json")
+    private val atomicFile = AtomicFile(file)
 
     fun load(): LocalGardenSnapshot {
-        if (!file.exists()) return LocalGardenSnapshot()
-        return runCatching {
-            val root = JSONObject(file.readText(Charsets.UTF_8))
+        if (file.exists() || File(file.path + ".bak").exists()) {
+            runCatching {
+                val json = atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
+                parseSnapshotJson(json)
+            }.onSuccess { return it }
+        }
+        if (backupFile.exists()) {
+            runCatching {
+                parseSnapshotJson(backupFile.readText(Charsets.UTF_8))
+            }.onSuccess { return it }
+        }
+        return LocalGardenSnapshot()
+    }
+
+    private fun parseSnapshotJson(rawJson: String): LocalGardenSnapshot {
+        val root = JSONObject(rawJson)
 
             val fields = buildList {
                 val arr = root.optJSONArray("fields") ?: JSONArray()
@@ -309,11 +326,10 @@ class LocalGardenStorage(context: Context) {
                 }
             }
 
-            LocalGardenSnapshot(
-                fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks,
-                feedRecords, vetRecords, productRecords
-            )
-        }.getOrDefault(LocalGardenSnapshot())
+        return LocalGardenSnapshot(
+            fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks,
+            feedRecords, vetRecords, productRecords
+        )
     }
 
     fun save(snapshot: LocalGardenSnapshot) {
@@ -520,6 +536,27 @@ class LocalGardenStorage(context: Context) {
             }
         })
 
-        file.writeText(root.toString(), Charsets.UTF_8)
+        val bytes = root.toString().toByteArray(Charsets.UTF_8)
+        if (file.exists() && file.length() > 0L) {
+            runCatching {
+                val currentBytes = atomicFile.openRead().use { it.readBytes() }
+                if (currentBytes.isNotEmpty()) {
+                    val bakTmp = File(file.parentFile, "${backupFile.name}.tmp")
+                    bakTmp.writeBytes(currentBytes)
+                    if (!bakTmp.renameTo(backupFile)) {
+                        backupFile.writeBytes(currentBytes)
+                        bakTmp.delete()
+                    }
+                }
+            }
+        }
+        val out = atomicFile.startWrite()
+        try {
+            out.write(bytes)
+            atomicFile.finishWrite(out)
+        } catch (e: Exception) {
+            atomicFile.failWrite(out)
+            throw e
+        }
     }
 }

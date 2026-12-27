@@ -464,11 +464,22 @@ object ReportExporter {
             return t.downloadsLabel
         } else {
             val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val targetDir = if (publicDir.exists() || publicDir.mkdirs()) publicDir else context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            if (targetDir != null) {
-                val dest = File(targetDir, fileName)
+            val savedPublic = runCatching {
+                if (publicDir.exists() || publicDir.mkdirs()) {
+                    val dest = File(publicDir, fileName)
+                    cacheFile.copyTo(dest, overwrite = true)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+            if (savedPublic) return t.downloadsLabel
+
+            val appDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            if (appDir != null) {
+                val dest = File(appDir, fileName)
                 cacheFile.copyTo(dest, overwrite = true)
-                return if (targetDir == publicDir) t.downloadsLabel else t.appDownloadsLabel
+                return t.appDownloadsLabel
             }
             return t.appCacheLabel
         }
@@ -1336,7 +1347,8 @@ object ReportExporter {
             val contentWidth = pageWidth - margin * 2
 
             val pdf = PdfDocument()
-            var pageNum = 1
+            try {
+                var pageNum = 1
             var page = pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
             var canvas: Canvas = page.canvas
             var y = margin + 10f
@@ -1680,8 +1692,10 @@ object ReportExporter {
             canvas.drawText("ADIL FARM • ${data.year} • ${data.t.pageLabel} $pageNum", pageWidth / 2f, pageHeight - 16f, subPaint)
             pdf.finishPage(page)
 
-            FileOutputStream(file).use { pdf.writeTo(it) }
-            pdf.close()
+                FileOutputStream(file).use { pdf.writeTo(it) }
+            } finally {
+                pdf.close()
+            }
 
             val mime = "application/pdf"
             val location = saveToDownloads(context, file, mime, data.t)

@@ -23,6 +23,7 @@ import com.adilfarm.app.domain.model.SectionLimits
 import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
 import com.adilfarm.app.domain.model.WorkRecord
 import com.adilfarm.app.notifications.TaskReminderScheduler
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -425,17 +426,37 @@ class GardenViewModel(
                     val localOnlyVet = local.vetRecords.filter { it.id !in remoteVetIds }
                     val localOnlyProducts = local.productRecords.filter { it.id !in remoteProductIds }
 
-                    // Загружаем в облако все новые гостевые записи без перезаписи существующих
-                    localOnlyFields.forEach { gardenRepository.saveField(uid, it) }
-                    localOnlyIrr.forEach { gardenRepository.saveIrrigation(uid, it) }
-                    localOnlyWorks.forEach { gardenRepository.saveWork(uid, it) }
-                    localOnlyTreats.forEach { gardenRepository.saveTreatment(uid, it) }
-                    localOnlyOthers.forEach { gardenRepository.saveOtherExpense(uid, it) }
-                    localOnlyHarvest.forEach { gardenRepository.saveHarvestSale(uid, it) }
-                    localOnlyTasks.forEach { gardenRepository.saveTask(uid, it) }
-                    localOnlyFeed.forEach { gardenRepository.saveFeed(uid, it) }
-                    localOnlyVet.forEach { gardenRepository.saveVet(uid, it) }
-                    localOnlyProducts.forEach { gardenRepository.saveProduct(uid, it) }
+                    // Загружаем в облако все новые гостевые записи с контролем результата по каждой коллекции
+                    val stats = mutableListOf<String>()
+                    var totalFailed = 0
+
+                    suspend fun <T> syncCollection(
+                        label: String,
+                        items: List<T>,
+                        upload: suspend (T) -> Result<*>
+                    ) {
+                        if (items.isEmpty()) return
+                        var ok = 0
+                        var fail = 0
+                        items.forEach { item ->
+                            upload(item)
+                                .onSuccess { ok++ }
+                                .onFailure { fail++ }
+                        }
+                        totalFailed += fail
+                        stats.add("$label: перенесено $ok, ошибок $fail")
+                    }
+
+                    syncCollection("Объекты", localOnlyFields) { gardenRepository.saveField(uid, it) }
+                    syncCollection("Полив", localOnlyIrr) { gardenRepository.saveIrrigation(uid, it) }
+                    syncCollection("Работы", localOnlyWorks) { gardenRepository.saveWork(uid, it) }
+                    syncCollection("Защита и удобрения", localOnlyTreats) { gardenRepository.saveTreatment(uid, it) }
+                    syncCollection("Прочие расходы", localOnlyOthers) { gardenRepository.saveOtherExpense(uid, it) }
+                    syncCollection("Урожай", localOnlyHarvest) { gardenRepository.saveHarvestSale(uid, it) }
+                    syncCollection("Планировщик", localOnlyTasks) { gardenRepository.saveTask(uid, it) }
+                    syncCollection("Корма", localOnlyFeed) { gardenRepository.saveFeed(uid, it) }
+                    syncCollection("Ветеринария", localOnlyVet) { gardenRepository.saveVet(uid, it) }
+                    syncCollection("Продукция", localOnlyProducts) { gardenRepository.saveProduct(uid, it) }
 
                     val mergedFields = remote.fields + localOnlyFields
                     val mergedIrr = remote.irrigation + localOnlyIrr
@@ -447,6 +468,12 @@ class GardenViewModel(
                     val mergedFeed = remote.feedRecords + localOnlyFeed
                     val mergedVet = remote.vetRecords + localOnlyVet
                     val mergedProducts = remote.productRecords + localOnlyProducts
+
+                    val partialError = if (totalFailed > 0) {
+                        "Часть гостевых записей не перенесена в облако ($totalFailed). ${stats.joinToString("; ")}. Повторите попытку при стабильном интернете."
+                    } else {
+                        null
+                    }
 
                     updateAndPersist { current ->
                         current.copy(
@@ -464,7 +491,8 @@ class GardenViewModel(
                                 ?.takeIf { id -> mergedFields.any { it.id == id } }
                                 ?: mergedFields.firstOrNull()?.id,
                             isLoading = false,
-                            isCloudConnected = true
+                            isCloudConnected = totalFailed == 0,
+                            errorMessage = partialError ?: current.errorMessage
                         )
                     }
                     mergedTasks.forEach { task ->
@@ -505,7 +533,17 @@ class GardenViewModel(
         val uid = authRepository.currentUserId ?: return
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
-            gardenRepository.deleteAllUserData(uid)
+            val dataDeleteResult = gardenRepository.deleteAllUserData(uid)
+            if (dataDeleteResult.isFailure) {
+                val err = dataDeleteResult.exceptionOrNull()
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Не удалось удалить все данные из облака — аккаунт сохранён, чтобы вы могли повторить удаление: ${err?.message ?: ""}"
+                    )
+                }
+                return@launch
+            }
             authRepository.deleteAccount()
                 .onSuccess {
                     _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
@@ -515,10 +553,15 @@ class GardenViewModel(
                     onDone()
                 }
                 .onFailure { err ->
+                    val message = if (err is FirebaseAuthRecentLoginRequiredException) {
+                        "Данные из облака удалены, но для удаления самого аккаунта требуется повторный вход. Выйдите, войдите снова и нажмите «Удалить аккаунт» ещё раз."
+                    } else {
+                        "Не удалось удалить аккаунт (попробуйте выйти, войти снова и повторить): ${err.message ?: ""}"
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "Не удалось удалить аккаунт (возможно, нужно выйти и войти снова): ${err.message ?: ""}"
+                            errorMessage = message
                         )
                     }
                 }
