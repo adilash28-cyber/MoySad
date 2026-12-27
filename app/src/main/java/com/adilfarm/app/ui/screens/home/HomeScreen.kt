@@ -167,7 +167,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Создать участок",
+                        contentDescription = strings.createPlot,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -506,7 +506,7 @@ fun HomeScreen(
             )
         } else {
             val existingNames = uiState.fields.map { it.name.trim().lowercase() }.toSet()
-            val prefix = if (chosenType == FarmType.CATTLE) "Ферма" else "Участок"
+            val prefix = if (chosenType == FarmType.CATTLE) strings.farmTypeFarm else strings.farmTypePlot
             var nextNumber = 1
             while (existingNames.contains("${prefix.lowercase()} $nextNumber")) {
                 nextNumber++
@@ -828,7 +828,7 @@ private fun FieldGridCard(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Удалить участок",
+                        contentDescription = S.delete,
                         tint = DangerRed,
                         modifier = Modifier.size(18.dp)
                     )
@@ -845,7 +845,7 @@ private fun FieldGridCard(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
-                        contentDescription = "Редактировать участок",
+                        contentDescription = S.editPlot,
                         tint = PrimaryGreen,
                         modifier = Modifier.size(18.dp)
                     )

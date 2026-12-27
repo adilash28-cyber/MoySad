@@ -192,7 +192,7 @@ fun ReportScreen(
                                     .onFailure { err ->
                                         Toast.makeText(
                                             context,
-                                            "Ошибка сохранения Excel: ${err.message ?: "неизвестная"}",
+                                            String.format(strings.errSaveExcelFormat, err.message ?: strings.unknownError),
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
@@ -207,7 +207,7 @@ fun ReportScreen(
                                     .onFailure { err ->
                                         Toast.makeText(
                                             context,
-                                            "Ошибка сохранения PDF: ${err.message ?: "неизвестная"}",
+                                            String.format(strings.errSavePdfFormat, err.message ?: strings.unknownError),
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
@@ -606,7 +606,7 @@ fun ReportScreen(
                             color = IrrigationBlue
                         )
                         Text(
-                            text = pluralizeIrrigation(count),
+                            text = pluralizeIrrigation(count, currentLang, strings.irrCountHy),
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText
                         )
@@ -651,7 +651,7 @@ fun ReportScreen(
                                             color = PrimaryText
                                         )
                                         Text(
-                                            text = pluralizeIrrigation(fieldRecs.size),
+                                            text = pluralizeIrrigation(fieldRecs.size, currentLang, strings.irrCountHy),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = SecondaryText
                                         )
@@ -734,7 +734,7 @@ fun ReportScreen(
             shape = RoundedCornerShape(20.dp),
             title = { Text(strings.reportSaved) },
             text = {
-                Text("Файл «${report.fileName}» сохранён в папку «${report.locationLabel}».")
+                Text(String.format(strings.reportSavedMsgFormat, report.fileName, report.locationLabel))
             },
             dismissButton = {
                 TextButton(
@@ -1187,7 +1187,8 @@ private fun ReportSubItem(
     }
 }
 
-private fun pluralizeIrrigation(count: Int): String {
+private fun pluralizeIrrigation(count: Int, lang: AppLanguage, hyWord: String): String {
+    if (lang == AppLanguage.HY) return "$count $hyWord"
     val mod10 = count % 10
     val mod100 = count % 100
     val word = when {

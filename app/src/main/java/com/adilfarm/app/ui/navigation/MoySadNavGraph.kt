@@ -1,6 +1,7 @@
 package com.adilfarm.app.ui.navigation
 
 import androidx.compose.runtime.Composable
+import com.adilfarm.app.ui.i18n.S
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -254,7 +255,7 @@ fun MoySadNavGraph(
         composable(Routes.GLOBAL_PLANNER) {
             PlannerScreen(
                 fieldId = "",
-                fieldName = "Все участки",
+                fieldName = S.all,
                 tasks = uiState.plannerTasks,
                 fields = uiState.fields,
                 isGlobal = true,

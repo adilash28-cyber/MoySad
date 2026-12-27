@@ -251,7 +251,7 @@ fun DatePickerField(
         trailingIcon = {
             Icon(
                 imageVector = Icons.Outlined.CalendarToday,
-                contentDescription = "Выбрать дату",
+                contentDescription = S.selectDate,
                 tint = PrimaryGreen
             )
         },
@@ -311,12 +311,12 @@ fun DatePickerField(
                         showPicker = false
                     }
                 ) {
-                    Text("Выбрать", color = PrimaryGreen)
+                    Text(S.select, color = PrimaryGreen)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showPicker = false }) {
-                    Text("Отмена", color = SecondaryText)
+                    Text(S.cancel, color = SecondaryText)
                 }
             }
         ) {
