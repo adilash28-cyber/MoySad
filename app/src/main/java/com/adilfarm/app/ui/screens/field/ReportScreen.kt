@@ -404,8 +404,15 @@ fun ReportScreen(
                             fontWeight = FontWeight.Bold,
                             color = DarkGreen
                         )
+                        val incomeSubtitle = when {
+                            isSelectedFarm -> strings.productsSalesRow
+                            selectedFieldId != null -> strings.harvestSalesRow
+                            summary.harvestIncome > 0.0 && summary.productsIncome > 0.0 -> "${strings.harvestSalesRow} + ${strings.productsSalesRow}"
+                            summary.productsIncome > 0.0 -> strings.productsSalesRow
+                            else -> strings.harvestSalesRow
+                        }
                         Text(
-                            text = strings.harvestSalesRow,
+                            text = incomeSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText
                         )
@@ -755,7 +762,11 @@ fun ReportScreen(
         val fieldNameById = uiState.fields.associate { it.id to it.name }
         
         val dialogTitle = when (openCategory) {
-            ReportDetailCategory.HARVEST -> "${strings.harvestSalesRow} ($selectedYear)"
+            ReportDetailCategory.HARVEST -> if (selectedFieldId == null && summary.productsIncome > 0.0) {
+                "${strings.totalIncomes} ($selectedYear)"
+            } else {
+                "${strings.harvestSalesRow} ($selectedYear)"
+            }
             ReportDetailCategory.WORKS -> "${strings.secWork} ($selectedYear)"
             ReportDetailCategory.TREATMENTS -> "${strings.secTreatment} ($selectedYear)"
             ReportDetailCategory.OTHER_EXPENSES -> "${strings.secOtherExpenses} ($selectedYear)"
@@ -765,34 +776,73 @@ fun ReportScreen(
         }
 
         val items: List<ReportDetailRow> = when (openCategory) {
-            ReportDetailCategory.HARVEST -> uiState.harvestRecords
-                .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.saleDateEpochDay in startEpoch..endEpoch }
-                .sortedByDescending { it.saleDateEpochDay }
-                .map { rec ->
-                    val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.saleDateEpochDay), currentLang)
-                    val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
-                    val saleItems = rec.effectiveItems()
-                    val isMulti = saleItems.size >= 2
-                    val total = rec.totalAmount
-                    val subtitleStr = if (isMulti) {
-                        "$plotPrefix$dateStr"
-                    } else {
-                        "$plotPrefix$dateStr • ${formatNumber(rec.quantityKg)} ${strings.unitKg} × ${formatMoney(rec.pricePerKg)}"
-                    }
-                    val breakdownList = if (isMulti) {
-                        saleItems.map { item ->
-                            "${item.productName} (${formatNumber(item.quantityKg)} ${strings.unitKg} × ${formatMoney(item.pricePerKg)})" to formatMoney(item.totalAmount)
+            ReportDetailCategory.HARVEST -> {
+                val harvestRows = uiState.harvestRecords
+                    .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.saleDateEpochDay in startEpoch..endEpoch }
+                    .map { rec ->
+                        val dateStr = formatLocalDateShort(LocalDate.ofEpochDay(rec.saleDateEpochDay), currentLang)
+                        val plotPrefix = if (showPlotName) "${fieldNameById[rec.fieldId] ?: strings.plot} • " else ""
+                        val saleItems = rec.effectiveItems()
+                        val isMulti = saleItems.size >= 2
+                        val subtitleStr = if (isMulti) {
+                            "$plotPrefix$dateStr"
+                        } else {
+                            "$plotPrefix$dateStr • ${formatNumber(rec.quantityKg)} ${strings.unitKg} × ${formatMoney(rec.pricePerKg)}"
                         }
-                    } else emptyList()
-                    ReportDetailRow(
-                        title = rec.productName.ifBlank { strings.secHarvest },
-                        subtitle = subtitleStr,
-                        amount = formatMoney(total),
-                        isIncome = true,
-                        note = rec.note,
-                        breakdown = breakdownList
-                    )
-                }
+                        val breakdownList = if (isMulti) {
+                            saleItems.map { item ->
+                                "${item.productName} (${formatNumber(item.quantityKg)} ${strings.unitKg} × ${formatMoney(item.pricePerKg)})" to formatMoney(item.totalAmount)
+                            }
+                        } else emptyList()
+                        rec.saleDateEpochDay to ReportDetailRow(
+                            title = rec.productName.ifBlank { strings.secHarvest },
+                            subtitle = subtitleStr,
+                            amount = formatMoney(rec.totalAmount),
+                            isIncome = true,
+                            note = rec.note,
+                            breakdown = breakdownList
+                        )
+                    }
+                val productRows = if (selectedFieldId == null) {
+                    uiState.productRecords
+                        .filter { it.dateEpochDay in startEpoch..endEpoch }
+                        .map { rec ->
+                            val first = rec.items.firstOrNull()
+                            val title = rec.items.map { it.productName }.filter { it.isNotBlank() }.joinToString(" + ").ifBlank { strings.productsSalesRow }
+                            val breakdown = if (rec.items.size > 1) {
+                                rec.items.map { item ->
+                                    val u = when (ProductUnit.fromNameOrDefault(item.unit)) {
+                                        ProductUnit.KG -> strings.unitKg
+                                        ProductUnit.L -> strings.unitL
+                                        ProductUnit.PCS -> strings.unitPcs
+                                        ProductUnit.FRAME -> strings.unitFrame
+                                    }
+                                    "${item.productName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})" to formatMoney(item.totalAmount)
+                                }
+                            } else emptyList()
+                            val singleInfo = if (rec.items.size == 1 && first != null) {
+                                val u = when (ProductUnit.fromNameOrDefault(first.unit)) {
+                                    ProductUnit.KG -> strings.unitKg
+                                    ProductUnit.L -> strings.unitL
+                                    ProductUnit.PCS -> strings.unitPcs
+                                    ProductUnit.FRAME -> strings.unitFrame
+                                }
+                                "${formatNumber(first.quantity)} $u × ${formatNumber(first.pricePerUnit)}"
+                            } else ""
+                            val fieldTitle = fieldNameById[rec.fieldId].orEmpty()
+                            val sub = listOf(fieldTitle, formatEpochDayShort(rec.dateEpochDay), singleInfo).filter { it.isNotBlank() }.joinToString(" • ")
+                            rec.dateEpochDay to ReportDetailRow(
+                                title = title,
+                                subtitle = sub,
+                                amount = formatMoney(rec.totalAmount),
+                                isIncome = true,
+                                note = rec.note,
+                                breakdown = breakdown
+                            )
+                        }
+                } else emptyList()
+                (harvestRows + productRows).sortedByDescending { it.first }.map { it.second }
+            }
 
             ReportDetailCategory.WORKS -> uiState.workRecords
                 .filter { (selectedFieldId == null || it.fieldId == selectedFieldId) && it.dateEpochDay in startEpoch..endEpoch }
@@ -846,11 +896,7 @@ fun ReportScreen(
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
                     val first = rec.items.firstOrNull()
-                    val title = if (rec.items.size > 1) {
-                        "${first?.feedName.orEmpty()} +${rec.items.size - 1}"
-                    } else {
-                        first?.feedName.orEmpty()
-                    }
+                    val title = rec.items.map { it.feedName }.filter { it.isNotBlank() }.joinToString(" + ").ifBlank { strings.feedExpensesRow }
                     val breakdown = if (rec.items.size > 1) {
                         rec.items.map { item ->
                             val u = when (FeedUnit.fromNameOrDefault(item.unit)) {
@@ -886,11 +932,7 @@ fun ReportScreen(
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
                     val first = rec.items.firstOrNull()
-                    val title = if (rec.items.size > 1) {
-                        "${first?.productName.orEmpty()} +${rec.items.size - 1}"
-                    } else {
-                        first?.productName.orEmpty()
-                    }
+                    val title = rec.items.map { it.productName }.filter { it.isNotBlank() }.joinToString(" + ")
                     val breakdown = if (rec.items.size > 1) {
                         rec.items.map { item -> item.productName to formatMoney(item.cost) }
                     } else emptyList()
@@ -911,11 +953,7 @@ fun ReportScreen(
                 .sortedByDescending { it.dateEpochDay }
                 .map { rec ->
                     val first = rec.items.firstOrNull()
-                    val title = if (rec.items.size > 1) {
-                        "${first?.productName.orEmpty()} +${rec.items.size - 1}"
-                    } else {
-                        first?.productName.orEmpty()
-                    }
+                    val title = rec.items.map { it.productName }.filter { it.isNotBlank() }.joinToString(" + ")
                     val breakdown = if (rec.items.size > 1) {
                         rec.items.map { item ->
                             val u = when (ProductUnit.fromNameOrDefault(item.unit)) {

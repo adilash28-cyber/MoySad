@@ -12,7 +12,12 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
+import com.adilfarm.app.domain.model.FeedRecord
+import com.adilfarm.app.domain.model.FeedUnit
 import com.adilfarm.app.domain.model.MeasurementUnit
+import com.adilfarm.app.domain.model.ProductRecord
+import com.adilfarm.app.domain.model.ProductUnit
+import com.adilfarm.app.domain.model.VetRecord
 import com.adilfarm.app.domain.model.TreatmentFertilizerType
 import com.adilfarm.app.domain.model.effectiveItems
 import com.adilfarm.app.ui.i18n.AppLanguage
@@ -104,7 +109,25 @@ object ReportExporter {
         val kgShort: String,
         val priceKgShort: String,
         val safeAllPlots: String,
-        val safePlotFallback: String
+        val safePlotFallback: String,
+        val allLabel: String,
+        val farmLabel: String,
+        val farmOrPlotLabel: String,
+        val feedLabel: String,
+        val vetLabel: String,
+        val productsLabel: String,
+        val revenueProducts: String,
+        val revenueTotal: String,
+        val unitBale: String,
+        val unitBag: String,
+        val unitPcs: String,
+        val unitFrame: String,
+        val pricePerUnit: String,
+        val feedNameCol: String,
+        val vetServiceCol: String,
+        val productNameCol: String,
+        val totalExpensesAllLabel: String,
+        val safeAll: String
     )
 
     private val ruTexts = ReportTexts(
@@ -179,7 +202,25 @@ object ReportExporter {
         kgShort = "Кг",
         priceKgShort = "Цена/кг",
         safeAllPlots = "Vse_uchastki",
-        safePlotFallback = "Uchastok"
+        safePlotFallback = "Uchastok",
+        allLabel = "Все",
+        farmLabel = "Ферма",
+        farmOrPlotLabel = "Участок / Ферма",
+        feedLabel = "Корма",
+        vetLabel = "Ветеринария",
+        productsLabel = "Продукция",
+        revenueProducts = "Выручка (Продукция)",
+        revenueTotal = "Выручка (всего)",
+        unitBale = "тюк",
+        unitBag = "мешок",
+        unitPcs = "шт",
+        unitFrame = "рамка",
+        pricePerUnit = "Цена за ед.",
+        feedNameCol = "Название корма",
+        vetServiceCol = "Препарат / услуга",
+        productNameCol = "Название продукции",
+        totalExpensesAllLabel = "Всего расходов",
+        safeAll = "Vse"
     )
 
     private val hyTexts = ReportTexts(
@@ -254,7 +295,25 @@ object ReportExporter {
         kgShort = "Կգ",
         priceKgShort = "Գին/կգ",
         safeAllPlots = "Bolor_hoghamasery",
-        safePlotFallback = "Hoghamas"
+        safePlotFallback = "Hoghamas",
+        allLabel = "Բոլորը",
+        farmLabel = "Ֆերմա",
+        farmOrPlotLabel = "Հողամաս / Ֆերմա",
+        feedLabel = "Կերեր",
+        vetLabel = "Բուժում և կանխարգելում",
+        productsLabel = "Արտադրանք",
+        revenueProducts = "Եկամուտ (Արտադրանք)",
+        revenueTotal = "Ընդհանուր եկամուտ",
+        unitBale = "հակ",
+        unitBag = "պարկ",
+        unitPcs = "հատ",
+        unitFrame = "շրջանակ",
+        pricePerUnit = "Միավորի գինը",
+        feedNameCol = "Կերի անվանումը",
+        vetServiceCol = "Դեղեր և ծառայություն",
+        productNameCol = "Արտադրանքի անվանումը",
+        totalExpensesAllLabel = "Ընդհանուր ծախս",
+        safeAll = "Bolory"
     )
 
     private fun textsFor(context: Context): ReportTexts =
@@ -267,14 +326,35 @@ object ReportExporter {
         val year: Int,
         val scopeLabel: String,
         val fileBaseName: String,
+        val isSingleFarm: Boolean,
+        val isSinglePlot: Boolean,
+        val hasFarmsInScope: Boolean,
         val irrigation: List<com.adilfarm.app.domain.model.IrrigationRecord>,
         val works: List<com.adilfarm.app.domain.model.WorkRecord>,
         val treatments: List<com.adilfarm.app.domain.model.TreatmentFertilizerRecord>,
         val otherExpenses: List<com.adilfarm.app.domain.model.OtherExpenseRecord>,
         val harvest: List<com.adilfarm.app.domain.model.HarvestSaleRecord>,
+        val feed: List<FeedRecord>,
+        val vet: List<VetRecord>,
+        val products: List<ProductRecord>,
         val fieldNames: Map<String, String>,
         val t: ReportTexts
     )
+
+    private fun feedUnitText(raw: String, t: ReportTexts): String =
+        when (FeedUnit.fromNameOrDefault(raw)) {
+            FeedUnit.KG -> t.unitKg
+            FeedUnit.BALE -> t.unitBale
+            FeedUnit.BAG -> t.unitBag
+        }
+
+    private fun productUnitText(raw: String, t: ReportTexts): String =
+        when (ProductUnit.fromNameOrDefault(raw)) {
+            ProductUnit.KG -> t.unitKg
+            ProductUnit.L -> t.unitL
+            ProductUnit.PCS -> t.unitPcs
+            ProductUnit.FRAME -> t.unitFrame
+        }
 
     private fun prepareData(context: Context, uiState: GardenUiState, year: Int, fieldId: String?): ExportData {
         val t = textsFor(context)
@@ -282,16 +362,30 @@ object ReportExporter {
         val start = LocalDate.of(year, 1, 1).toEpochDay()
         val end = if (year == today.year) today.toEpochDay() else LocalDate.of(year, 12, 31).toEpochDay()
         val fieldNames = uiState.fields.associate { it.id to it.name }
-        val scopeLabel = if (fieldId == null) t.allPlots else (fieldNames[fieldId] ?: t.plotFallback)
-        val safeScope = if (fieldId == null) t.safeAllPlots else scopeLabel
-            .replace(Regex("[^A-Za-zА-Яа-я\u0530-\u058F0-9]+"), "_")
-            .trim('_')
-            .ifBlank { t.safePlotFallback }
+        val selectedField = fieldId?.let { id -> uiState.fields.firstOrNull { it.id == id } }
+        val isSingleFarm = selectedField?.isCattle == true
+        val isSinglePlot = selectedField != null && !selectedField.isCattle
+        val hasAnyFarm = uiState.fields.any { it.isCattle }
+        val hasFarmsInScope = isSingleFarm || (fieldId == null && hasAnyFarm)
+        val scopeLabel = when {
+            fieldId == null -> if (hasAnyFarm) t.allLabel else t.allPlots
+            else -> fieldNames[fieldId] ?: if (isSingleFarm) t.farmLabel else t.plotFallback
+        }
+        val safeScope = when {
+            fieldId == null -> if (hasAnyFarm) t.safeAll else t.safeAllPlots
+            else -> scopeLabel
+                .replace(Regex("[^A-Za-zА-Яа-я\u0530-\u058F0-9]+"), "_")
+                .trim('_')
+                .ifBlank { t.safePlotFallback }
+        }
 
         return ExportData(
             year = year,
             scopeLabel = scopeLabel,
             fileBaseName = "ADIL_FARM_${year}_${safeScope}",
+            isSingleFarm = isSingleFarm,
+            isSinglePlot = isSinglePlot,
+            hasFarmsInScope = hasFarmsInScope,
             irrigation = uiState.irrigationRecords
                 .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
                 .sortedBy { it.dateEpochDay },
@@ -307,6 +401,15 @@ object ReportExporter {
             harvest = uiState.harvestRecords
                 .filter { (fieldId == null || it.fieldId == fieldId) && it.saleDateEpochDay in start..end }
                 .sortedBy { it.saleDateEpochDay },
+            feed = uiState.feedRecords
+                .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+                .sortedBy { it.dateEpochDay },
+            vet = uiState.vetRecords
+                .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+                .sortedBy { it.dateEpochDay },
+            products = uiState.productRecords
+                .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+                .sortedBy { it.dateEpochDay },
             fieldNames = fieldNames,
             t = t
         )
@@ -447,14 +550,27 @@ object ReportExporter {
     // 8 = subtitle/muted
 
     private fun buildXlsxBytes(data: ExportData): ByteArray {
-        val sheets = listOf(
-            buildSummarySheet(data),
-            buildIrrigationSheet(data),
-            buildWorkSheet(data),
-            buildTreatmentSheet(data),
-            buildOtherExpensesSheet(data),
-            buildHarvestSheet(data)
-        )
+        val sheets = buildList {
+            add(buildSummarySheet(data))
+            if (!data.isSingleFarm) {
+                add(buildIrrigationSheet(data))
+                add(buildWorkSheet(data))
+                add(buildTreatmentSheet(data))
+            }
+            if (data.hasFarmsInScope || data.feed.isNotEmpty()) {
+                add(buildFeedSheet(data))
+            }
+            if (data.hasFarmsInScope || data.vet.isNotEmpty()) {
+                add(buildVetSheet(data))
+            }
+            add(buildOtherExpensesSheet(data))
+            if (!data.isSingleFarm) {
+                add(buildHarvestSheet(data))
+            }
+            if (data.hasFarmsInScope || data.products.isNotEmpty()) {
+                add(buildProductsSheet(data))
+            }
+        }
 
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
@@ -483,87 +599,197 @@ object ReportExporter {
         rows.add(listOf(XCell.Str("${data.t.annualReport} • ${data.year} • ${data.scopeLabel}", 8)))
         rows.add(emptyList())
 
-        rows.add(
-            listOf(
-                XCell.Str(data.t.month, 2),
-                XCell.Str(data.t.irrHourMin, 2),
-                XCell.Str(data.t.irrMin, 2),
-                XCell.Str(data.t.works, 2),
-                XCell.Str(data.t.treatment, 2),
-                XCell.Str(data.t.otherExpenses, 2),
-                XCell.Str(data.t.revenueHarvest, 2)
+        if (data.isSingleFarm) {
+            rows.add(
+                listOf(
+                    XCell.Str(data.t.month, 2),
+                    XCell.Str(data.t.feedLabel, 2),
+                    XCell.Str(data.t.vetLabel, 2),
+                    XCell.Str(data.t.otherExpenses, 2),
+                    XCell.Str(data.t.revenueProducts, 2)
+                )
             )
-        )
+            val firstMonthRow = rows.size + 1
+            for (m in 1..12) {
+                val feedSum = data.feed
+                    .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
+                    .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
+                val vetSum = data.vet
+                    .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
+                    .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
+                val otherSum = data.otherExpenses
+                    .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
+                    .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }.toDouble()
+                val prodSum = data.products
+                    .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
+                    .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
+                val alt = (m % 2 == 0)
+                val txtS = if (alt) 3 else 0
+                val numS = if (alt) 6 else 5
+                val expS = if (alt) 10 else 9
+                rows.add(
+                    listOf(
+                        XCell.Str(data.t.months[m - 1], txtS),
+                        XCell.Num(feedSum, expS),
+                        XCell.Num(vetSum, expS),
+                        XCell.Num(otherSum, expS),
+                        XCell.Num(prodSum, numS)
+                    )
+                )
+            }
+            val lastMonthRow = rows.size
+            rows.add(
+                listOf(
+                    XCell.Str(data.t.totalForYear, 4),
+                    XCell.Formula("SUM(B$firstMonthRow:B$lastMonthRow)", 11),
+                    XCell.Formula("SUM(C$firstMonthRow:C$lastMonthRow)", 11),
+                    XCell.Formula("SUM(D$firstMonthRow:D$lastMonthRow)", 11),
+                    XCell.Formula("SUM(E$firstMonthRow:E$lastMonthRow)", 7)
+                )
+            )
+            val totalRow = rows.size
+            rows.add(emptyList())
+            rows.add(listOf(XCell.Str(data.t.finalResult, 2), XCell.Str(data.t.valueCol, 2)))
+            rows.add(listOf(XCell.Str(data.t.totalExpensesAllLabel, 0), XCell.Formula("B$totalRow+C$totalRow+D$totalRow", 9)))
+            val expRow = rows.size
+            rows.add(listOf(XCell.Str(data.t.revenueProducts, 3), XCell.Formula("E$totalRow", 6)))
+            val revRow = rows.size
+            rows.add(listOf(XCell.Str(data.t.netResultLabel, 4), XCell.Formula("B$revRow-B$expRow", 7)))
+            return XSheet(
+                name = data.t.sheetSummary,
+                colWidths = listOf(38.0, 16.0, 22.0, 16.0, 20.0),
+                rows = rows
+            )
+        }
 
-        val firstMonthRow = rows.size + 1 // 1-based Excel row (5)
+        val includeFarmCols = data.hasFarmsInScope || data.feed.isNotEmpty() || data.vet.isNotEmpty() || data.products.isNotEmpty()
+        val header = mutableListOf(
+            XCell.Str(data.t.month, 2),
+            XCell.Str(data.t.irrHourMin, 2),
+            XCell.Str(data.t.irrMin, 2),
+            XCell.Str(data.t.works, 2),
+            XCell.Str(data.t.treatment, 2)
+        )
+        if (includeFarmCols) {
+            header.add(XCell.Str(data.t.feedLabel, 2))
+            header.add(XCell.Str(data.t.vetLabel, 2))
+        }
+        header.add(XCell.Str(data.t.otherExpenses, 2))
+        header.add(XCell.Str(data.t.revenueHarvest, 2))
+        if (includeFarmCols) {
+            header.add(XCell.Str(data.t.revenueProducts, 2))
+        }
+        rows.add(header)
+
+        val firstMonthRow = rows.size + 1
         for (m in 1..12) {
             val irrMin = data.irrigation
                 .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
                 .sumOf { it.durationHours * 60 + it.durationMinutes }
             val workSum = data.works
                 .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
-                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalCost)) }
-                .toDouble()
+                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalCost)) }.toDouble()
             val treatSum = data.treatments
                 .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
-                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }
-                .toDouble()
+                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }.toDouble()
+            val feedSum = data.feed
+                .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
+                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
+            val vetSum = data.vet
+                .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
+                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
             val otherSum = data.otherExpenses
                 .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
-                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }
-                .toDouble()
+                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }.toDouble()
             val harvSum = data.harvest
                 .filter { LocalDate.ofEpochDay(it.saleDateEpochDay).monthValue == m }
                 .fold(BigDecimal.ZERO) { a, r ->
                     r.effectiveItems().fold(a) { inner, itItem ->
                         inner.add(BigDecimal.valueOf(itItem.quantityKg).multiply(BigDecimal.valueOf(itItem.pricePerKg)))
                     }
-                }
-                .toDouble()
+                }.toDouble()
+            val prodSum = data.products
+                .filter { LocalDate.ofEpochDay(it.dateEpochDay).monthValue == m }
+                .fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
 
             val alt = (m % 2 == 0)
             val txtS = if (alt) 3 else 0
             val numS = if (alt) 6 else 5
             val expS = if (alt) 10 else 9
+            val r = mutableListOf<XCell>(
+                XCell.Str(data.t.months[m - 1], txtS),
+                XCell.Str(formatDuration(irrMin), txtS),
+                XCell.Num(irrMin.toDouble(), numS),
+                XCell.Num(workSum, expS),
+                XCell.Num(treatSum, expS)
+            )
+            if (includeFarmCols) {
+                r.add(XCell.Num(feedSum, expS))
+                r.add(XCell.Num(vetSum, expS))
+            }
+            r.add(XCell.Num(otherSum, expS))
+            r.add(XCell.Num(harvSum, numS))
+            if (includeFarmCols) {
+                r.add(XCell.Num(prodSum, numS))
+            }
+            rows.add(r)
+        }
+        val lastMonthRow = rows.size
+        val totalIrrMin = data.irrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
+        if (includeFarmCols) {
             rows.add(
                 listOf(
-                    XCell.Str(data.t.months[m - 1], txtS),
-                    XCell.Str(formatDuration(irrMin), txtS),
-                    XCell.Num(irrMin.toDouble(), numS),
-                    XCell.Num(workSum, expS),
-                    XCell.Num(treatSum, expS),
-                    XCell.Num(otherSum, expS),
-                    XCell.Num(harvSum, numS)
+                    XCell.Str(data.t.totalForYear, 4),
+                    XCell.Str(formatDuration(totalIrrMin), 4),
+                    XCell.Formula("SUM(C$firstMonthRow:C$lastMonthRow)", 7),
+                    XCell.Formula("SUM(D$firstMonthRow:D$lastMonthRow)", 11),
+                    XCell.Formula("SUM(E$firstMonthRow:E$lastMonthRow)", 11),
+                    XCell.Formula("SUM(F$firstMonthRow:F$lastMonthRow)", 11),
+                    XCell.Formula("SUM(G$firstMonthRow:G$lastMonthRow)", 11),
+                    XCell.Formula("SUM(H$firstMonthRow:H$lastMonthRow)", 11),
+                    XCell.Formula("SUM(I$firstMonthRow:I$lastMonthRow)", 7),
+                    XCell.Formula("SUM(J$firstMonthRow:J$lastMonthRow)", 7)
                 )
             )
-        }
-        val lastMonthRow = rows.size // 16
-        val totalIrrMin = data.irrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
-        rows.add(
-            listOf(
-                XCell.Str(data.t.totalForYear, 4),
-                XCell.Str(formatDuration(totalIrrMin), 4),
-                XCell.Formula("SUM(C$firstMonthRow:C$lastMonthRow)", 7),
-                XCell.Formula("SUM(D$firstMonthRow:D$lastMonthRow)", 11),
-                XCell.Formula("SUM(E$firstMonthRow:E$lastMonthRow)", 11),
-                XCell.Formula("SUM(F$firstMonthRow:F$lastMonthRow)", 11),
-                XCell.Formula("SUM(G$firstMonthRow:G$lastMonthRow)", 7)
+            val totalRow = rows.size
+            rows.add(emptyList())
+            rows.add(listOf(XCell.Str(data.t.finalResult, 2), XCell.Str(data.t.valueCol, 2)))
+            rows.add(listOf(XCell.Str(data.t.totalExpensesAllLabel, 0), XCell.Formula("D$totalRow+E$totalRow+F$totalRow+G$totalRow+H$totalRow", 9)))
+            val expRow = rows.size
+            rows.add(listOf(XCell.Str(data.t.revenueTotal, 3), XCell.Formula("I$totalRow+J$totalRow", 6)))
+            val revRow = rows.size
+            rows.add(listOf(XCell.Str(data.t.netResultLabel, 4), XCell.Formula("B$revRow-B$expRow", 7)))
+            return XSheet(
+                name = data.t.sheetSummary,
+                colWidths = listOf(38.0, 14.0, 12.0, 14.0, 18.0, 14.0, 18.0, 15.0, 17.0, 17.0),
+                rows = rows
             )
-        )
-        val totalRow = rows.size // 17
-        rows.add(emptyList())
-        rows.add(listOf(XCell.Str(data.t.finalResult, 2), XCell.Str(data.t.valueCol, 2)))
-        rows.add(listOf(XCell.Str(data.t.totalExpensesFormulaLabel, 0), XCell.Formula("D$totalRow+E$totalRow+F$totalRow", 9)))
-        val expRow = rows.size // 20
-        rows.add(listOf(XCell.Str(data.t.revenueHarvest, 3), XCell.Formula("G$totalRow", 6)))
-        val revRow = rows.size // 21
-        rows.add(listOf(XCell.Str(data.t.netResultLabel, 4), XCell.Formula("B$revRow-B$expRow", 7)))
-
-        return XSheet(
-            name = data.t.sheetSummary,
-            colWidths = listOf(42.0, 15.0, 13.0, 15.0, 20.0, 16.0, 18.0),
-            rows = rows
-        )
+        } else {
+            rows.add(
+                listOf(
+                    XCell.Str(data.t.totalForYear, 4),
+                    XCell.Str(formatDuration(totalIrrMin), 4),
+                    XCell.Formula("SUM(C$firstMonthRow:C$lastMonthRow)", 7),
+                    XCell.Formula("SUM(D$firstMonthRow:D$lastMonthRow)", 11),
+                    XCell.Formula("SUM(E$firstMonthRow:E$lastMonthRow)", 11),
+                    XCell.Formula("SUM(F$firstMonthRow:F$lastMonthRow)", 11),
+                    XCell.Formula("SUM(G$firstMonthRow:G$lastMonthRow)", 7)
+                )
+            )
+            val totalRow = rows.size
+            rows.add(emptyList())
+            rows.add(listOf(XCell.Str(data.t.finalResult, 2), XCell.Str(data.t.valueCol, 2)))
+            rows.add(listOf(XCell.Str(data.t.totalExpensesFormulaLabel, 0), XCell.Formula("D$totalRow+E$totalRow+F$totalRow", 9)))
+            val expRow = rows.size
+            rows.add(listOf(XCell.Str(data.t.revenueHarvest, 3), XCell.Formula("G$totalRow", 6)))
+            val revRow = rows.size
+            rows.add(listOf(XCell.Str(data.t.netResultLabel, 4), XCell.Formula("B$revRow-B$expRow", 7)))
+            return XSheet(
+                name = data.t.sheetSummary,
+                colWidths = listOf(42.0, 15.0, 13.0, 15.0, 20.0, 16.0, 18.0),
+                rows = rows
+            )
+        }
     }
 
     private fun buildIrrigationSheet(data: ExportData): XSheet {
@@ -817,6 +1043,168 @@ object ReportExporter {
         return XSheet(data.t.sheetHarvest, listOf(14.0, 14.0, 20.0, 22.0, 13.0, 14.0, 15.0, 26.0), rows)
     }
 
+    private fun buildFeedSheet(data: ExportData): XSheet {
+        val rows = mutableListOf<List<XCell>>()
+        rows.add(listOf(XCell.Str("${data.t.feedLabel} • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(
+            listOf(
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.farmLabel, 2),
+                XCell.Str(data.t.feedNameCol, 2),
+                XCell.Str(data.t.qty, 2),
+                XCell.Str(data.t.pricePerUnit, 2),
+                XCell.Str(data.t.unit, 2),
+                XCell.Str(data.t.amount, 2),
+                XCell.Str(data.t.notes, 2)
+            )
+        )
+        val firstRow = rows.size + 1
+        var rowCounter = 0
+        data.feed.forEach { r ->
+            r.items.forEach { item ->
+                val alt = rowCounter % 2 == 1
+                val txtS = if (alt) 3 else 0
+                val numS = if (alt) 6 else 5
+                val expS = if (alt) 10 else 9
+                val rowNum = firstRow + rowCounter
+                rows.add(
+                    listOf(
+                        XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
+                        XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
+                        XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
+                        XCell.Str(item.feedName, txtS),
+                        XCell.Num(item.quantity, numS),
+                        XCell.Num(item.pricePerUnit, numS),
+                        XCell.Str(feedUnitText(item.unit, data.t), txtS),
+                        XCell.Formula("E$rowNum*F$rowNum", expS),
+                        XCell.Str(r.note, txtS)
+                    )
+                )
+                rowCounter++
+            }
+        }
+        val lastRow = rows.size
+        rows.add(
+            listOf(
+                XCell.Str(data.t.total, 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                if (rowCounter == 0) XCell.Num(0.0, 11) else XCell.Formula("SUM(H$firstRow:H$lastRow)", 11),
+                XCell.Str("", 4)
+            )
+        )
+        return XSheet(data.t.feedLabel, listOf(14.0, 14.0, 20.0, 24.0, 11.0, 13.0, 10.0, 15.0, 26.0), rows)
+    }
+
+    private fun buildVetSheet(data: ExportData): XSheet {
+        val rows = mutableListOf<List<XCell>>()
+        rows.add(listOf(XCell.Str("${data.t.vetLabel} • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(
+            listOf(
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.farmLabel, 2),
+                XCell.Str(data.t.vetServiceCol, 2),
+                XCell.Str(data.t.cost, 2),
+                XCell.Str(data.t.notes, 2)
+            )
+        )
+        val firstRow = rows.size + 1
+        var rowCounter = 0
+        data.vet.forEach { r ->
+            r.items.forEach { item ->
+                val alt = rowCounter % 2 == 1
+                val txtS = if (alt) 3 else 0
+                val expS = if (alt) 10 else 9
+                rows.add(
+                    listOf(
+                        XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
+                        XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
+                        XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
+                        XCell.Str(item.productName, txtS),
+                        XCell.Num(item.cost, expS),
+                        XCell.Str(r.note, txtS)
+                    )
+                )
+                rowCounter++
+            }
+        }
+        val lastRow = rows.size
+        rows.add(
+            listOf(
+                XCell.Str(data.t.total, 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                if (rowCounter == 0) XCell.Num(0.0, 11) else XCell.Formula("SUM(E$firstRow:E$lastRow)", 11),
+                XCell.Str("", 4)
+            )
+        )
+        return XSheet(data.t.vetLabel.take(31), listOf(14.0, 14.0, 20.0, 28.0, 14.0, 26.0), rows)
+    }
+
+    private fun buildProductsSheet(data: ExportData): XSheet {
+        val rows = mutableListOf<List<XCell>>()
+        rows.add(listOf(XCell.Str("${data.t.productsLabel} • ${data.year} • ${data.scopeLabel}", 1)))
+        rows.add(
+            listOf(
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.month, 2),
+                XCell.Str(data.t.farmLabel, 2),
+                XCell.Str(data.t.productNameCol, 2),
+                XCell.Str(data.t.qty, 2),
+                XCell.Str(data.t.pricePerUnit, 2),
+                XCell.Str(data.t.unit, 2),
+                XCell.Str(data.t.amount, 2),
+                XCell.Str(data.t.notes, 2)
+            )
+        )
+        val firstRow = rows.size + 1
+        var rowCounter = 0
+        data.products.forEach { r ->
+            r.items.forEach { item ->
+                val alt = rowCounter % 2 == 1
+                val txtS = if (alt) 3 else 0
+                val numS = if (alt) 6 else 5
+                val rowNum = firstRow + rowCounter
+                rows.add(
+                    listOf(
+                        XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
+                        XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
+                        XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
+                        XCell.Str(item.productName, txtS),
+                        XCell.Num(item.quantity, numS),
+                        XCell.Num(item.pricePerUnit, numS),
+                        XCell.Str(productUnitText(item.unit, data.t), txtS),
+                        XCell.Formula("E$rowNum*F$rowNum", numS),
+                        XCell.Str(r.note, txtS)
+                    )
+                )
+                rowCounter++
+            }
+        }
+        val lastRow = rows.size
+        rows.add(
+            listOf(
+                XCell.Str(data.t.totalRevenue, 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                XCell.Str("—", 4),
+                XCell.Str("", 4),
+                XCell.Str("", 4),
+                if (rowCounter == 0) XCell.Num(0.0, 7) else XCell.Formula("SUM(H$firstRow:H$lastRow)", 7),
+                XCell.Str("", 4)
+            )
+        )
+        return XSheet(data.t.productsLabel.take(31), listOf(14.0, 14.0, 20.0, 24.0, 11.0, 13.0, 10.0, 15.0, 26.0), rows)
+    }
+
     private fun buildContentTypesXml(sheetCount: Int): String {
         val sb = StringBuilder()
         sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
@@ -1036,51 +1424,76 @@ object ReportExporter {
             // Finance summary
             val workTotal = data.works.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalCost)) }.toDouble()
             val treatTotal = data.treatments.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }.toDouble()
+            val feedTotal = data.feed.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
+            val vetTotal = data.vet.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
             val otherTotal = data.otherExpenses.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.cost)) }.toDouble()
-            val totalExp = workTotal + treatTotal + otherTotal
+            val totalExp = workTotal + treatTotal + feedTotal + vetTotal + otherTotal
             val harvestTotal = data.harvest.fold(BigDecimal.ZERO) { a, r ->
                 r.effectiveItems().fold(a) { inner, itItem ->
                     inner.add(BigDecimal.valueOf(itItem.quantityKg).multiply(BigDecimal.valueOf(itItem.pricePerKg)))
                 }
             }.toDouble()
-            val net = harvestTotal - totalExp
+            val productsTotal = data.products.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal.valueOf(r.totalAmount)) }.toDouble()
+            val totalIncome = harvestTotal + productsTotal
+            val net = totalIncome - totalExp
 
             canvas.drawText(data.t.pdfSec1Finance, margin, y + 8f, sectionPaint)
             y += 14f
             drawRow(listOf(data.t.indicatorCol to contentWidth * 0.65f, data.t.amount to contentWidth * 0.35f), fillHeader, headerTextPaint)
-            drawRow(listOf(data.t.revenueHarvest to contentWidth * 0.65f, formatNum(harvestTotal) to contentWidth * 0.35f), null, textPaint)
-            drawRow(listOf(data.t.works to contentWidth * 0.65f, formatNum(workTotal) to contentWidth * 0.35f), fillAlt, textPaint, lastColPaint = redPaint)
-            drawRow(listOf(data.t.treatment to contentWidth * 0.65f, formatNum(treatTotal) to contentWidth * 0.35f), null, textPaint, lastColPaint = redPaint)
-            drawRow(listOf(data.t.otherExpenses to contentWidth * 0.65f, formatNum(otherTotal) to contentWidth * 0.35f), fillAlt, textPaint, lastColPaint = redPaint)
-            drawRow(listOf(data.t.totalExpensesLabel to contentWidth * 0.65f, formatNum(totalExp) to contentWidth * 0.35f), null, boldPaint, lastColPaint = redBoldPaint)
-            drawRow(listOf(data.t.netResultLabel to contentWidth * 0.65f, formatNum(net) to contentWidth * 0.35f), fillAlt, boldPaint, lastColPaint = if (net < 0) redBoldPaint else null)
+            var sumRowIdx = 0
+            fun nextBg(): Paint? = if ((sumRowIdx++) % 2 == 1) fillAlt else null
+
+            if (!data.isSingleFarm) {
+                drawRow(listOf(data.t.revenueHarvest to contentWidth * 0.65f, formatNum(harvestTotal) to contentWidth * 0.35f), nextBg(), textPaint)
+            }
+            if (data.isSingleFarm || productsTotal > 0.0) {
+                drawRow(listOf(data.t.revenueProducts to contentWidth * 0.65f, formatNum(productsTotal) to contentWidth * 0.35f), nextBg(), textPaint)
+            }
+            if (!data.isSingleFarm && productsTotal > 0.0) {
+                drawRow(listOf(data.t.revenueTotal to contentWidth * 0.65f, formatNum(totalIncome) to contentWidth * 0.35f), nextBg(), boldPaint)
+            }
+            if (!data.isSingleFarm) {
+                drawRow(listOf(data.t.works to contentWidth * 0.65f, formatNum(workTotal) to contentWidth * 0.35f), nextBg(), textPaint, lastColPaint = redPaint)
+                drawRow(listOf(data.t.treatment to contentWidth * 0.65f, formatNum(treatTotal) to contentWidth * 0.35f), nextBg(), textPaint, lastColPaint = redPaint)
+            }
+            if (data.isSingleFarm || feedTotal > 0.0) {
+                drawRow(listOf(data.t.feedLabel to contentWidth * 0.65f, formatNum(feedTotal) to contentWidth * 0.35f), nextBg(), textPaint, lastColPaint = redPaint)
+            }
+            if (data.isSingleFarm || vetTotal > 0.0) {
+                drawRow(listOf(data.t.vetLabel to contentWidth * 0.65f, formatNum(vetTotal) to contentWidth * 0.35f), nextBg(), textPaint, lastColPaint = redPaint)
+            }
+            drawRow(listOf(data.t.otherExpenses to contentWidth * 0.65f, formatNum(otherTotal) to contentWidth * 0.35f), nextBg(), textPaint, lastColPaint = redPaint)
+            drawRow(listOf(data.t.totalExpensesLabel to contentWidth * 0.65f, formatNum(totalExp) to contentWidth * 0.35f), nextBg(), boldPaint, lastColPaint = redBoldPaint)
+            drawRow(listOf(data.t.netResultLabel to contentWidth * 0.65f, formatNum(net) to contentWidth * 0.35f), nextBg(), boldPaint, lastColPaint = if (net < 0) redBoldPaint else null)
             y += 14f
 
-            // Irrigation summary & dates
-            newPageIfNeeded(60f)
-            val totalIrrMin = data.irrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
-            canvas.drawText(data.t.pdfSec2Irr, margin, y + 8f, sectionPaint)
-            y += 14f
-            drawRow(listOf(data.t.totalIrrYear to contentWidth * 0.65f, formatDuration(totalIrrMin) to contentWidth * 0.35f), fillBlue, boldPaint)
-            if (data.irrigation.isNotEmpty()) {
-                drawRow(
-                    listOf(data.t.date to contentWidth * 0.22f, data.t.plot to contentWidth * 0.50f, data.t.durationShort to contentWidth * 0.28f),
-                    fillHeader,
-                    headerTextPaint
-                )
-                data.irrigation.forEachIndexed { i, r ->
+            // Irrigation summary & dates (omitted for Farm)
+            if (!data.isSingleFarm) {
+                newPageIfNeeded(60f)
+                val totalIrrMin = data.irrigation.sumOf { it.durationHours * 60 + it.durationMinutes }
+                canvas.drawText(data.t.pdfSec2Irr, margin, y + 8f, sectionPaint)
+                y += 14f
+                drawRow(listOf(data.t.totalIrrYear to contentWidth * 0.65f, formatDuration(totalIrrMin) to contentWidth * 0.35f), fillBlue, boldPaint)
+                if (data.irrigation.isNotEmpty()) {
                     drawRow(
-                        listOf(
-                            formatEpochDay(r.dateEpochDay) to contentWidth * 0.22f,
-                            (data.fieldNames[r.fieldId] ?: "") to contentWidth * 0.50f,
-                            formatDuration(r.durationHours * 60 + r.durationMinutes) to contentWidth * 0.28f
-                        ),
-                        if (i % 2 == 1) fillAlt else null,
-                        textPaint
+                        listOf(data.t.date to contentWidth * 0.22f, data.t.plot to contentWidth * 0.50f, data.t.durationShort to contentWidth * 0.28f),
+                        fillHeader,
+                        headerTextPaint
                     )
+                    data.irrigation.forEachIndexed { i, r ->
+                        drawRow(
+                            listOf(
+                                formatEpochDay(r.dateEpochDay) to contentWidth * 0.22f,
+                                (data.fieldNames[r.fieldId] ?: "") to contentWidth * 0.50f,
+                                formatDuration(r.durationHours * 60 + r.durationMinutes) to contentWidth * 0.28f
+                            ),
+                            if (i % 2 == 1) fillAlt else null,
+                            textPaint
+                        )
+                    }
                 }
+                y += 14f
             }
-            y += 14f
 
             // Work details
             if (data.works.isNotEmpty()) {
@@ -1177,6 +1590,88 @@ object ReportExporter {
                             if (pdfRowIdx % 2 == 1) fillAlt else null, textPaint
                         )
                         pdfRowIdx++
+                    }
+                }
+            }
+
+            // Feed details
+            if (data.feed.isNotEmpty()) {
+                newPageIfNeeded(48f)
+                canvas.drawText(data.t.feedLabel, margin, y + 8f, sectionPaint)
+                y += 14f
+                drawRow(
+                    listOf(data.t.date to contentWidth * 0.16f, data.t.farmLabel to contentWidth * 0.20f, data.t.feedNameCol to contentWidth * 0.26f, data.t.qty to contentWidth * 0.18f, data.t.amount to contentWidth * 0.20f),
+                    fillHeader, headerTextPaint
+                )
+                var feedRowIdx = 0
+                data.feed.forEach { r ->
+                    r.items.forEach { item ->
+                        drawRow(
+                            listOf(
+                                formatEpochDay(r.dateEpochDay) to contentWidth * 0.16f,
+                                (data.fieldNames[r.fieldId] ?: "") to contentWidth * 0.20f,
+                                item.feedName to contentWidth * 0.26f,
+                                "${formatNum(item.quantity)} ${feedUnitText(item.unit, data.t)}" to contentWidth * 0.18f,
+                                formatNum(item.totalAmount) to contentWidth * 0.20f
+                            ),
+                            if (feedRowIdx % 2 == 1) fillAlt else null, textPaint, lastColPaint = redPaint
+                        )
+                        feedRowIdx++
+                    }
+                }
+                y += 14f
+            }
+
+            // Vet details
+            if (data.vet.isNotEmpty()) {
+                newPageIfNeeded(48f)
+                canvas.drawText(data.t.vetLabel, margin, y + 8f, sectionPaint)
+                y += 14f
+                drawRow(
+                    listOf(data.t.date to contentWidth * 0.17f, data.t.farmLabel to contentWidth * 0.25f, data.t.vetServiceCol to contentWidth * 0.38f, data.t.cost to contentWidth * 0.20f),
+                    fillHeader, headerTextPaint
+                )
+                var vetRowIdx = 0
+                data.vet.forEach { r ->
+                    r.items.forEach { item ->
+                        drawRow(
+                            listOf(
+                                formatEpochDay(r.dateEpochDay) to contentWidth * 0.17f,
+                                (data.fieldNames[r.fieldId] ?: "") to contentWidth * 0.25f,
+                                item.productName to contentWidth * 0.38f,
+                                formatNum(item.cost) to contentWidth * 0.20f
+                            ),
+                            if (vetRowIdx % 2 == 1) fillAlt else null, textPaint, lastColPaint = redPaint
+                        )
+                        vetRowIdx++
+                    }
+                }
+                y += 14f
+            }
+
+            // Products sales details
+            if (data.products.isNotEmpty()) {
+                newPageIfNeeded(48f)
+                canvas.drawText(data.t.productsLabel, margin, y + 8f, sectionPaint)
+                y += 14f
+                drawRow(
+                    listOf(data.t.date to contentWidth * 0.16f, data.t.farmLabel to contentWidth * 0.20f, data.t.productNameCol to contentWidth * 0.26f, data.t.qty to contentWidth * 0.18f, data.t.amount to contentWidth * 0.20f),
+                    fillHeader, headerTextPaint
+                )
+                var prodRowIdx = 0
+                data.products.forEach { r ->
+                    r.items.forEach { item ->
+                        drawRow(
+                            listOf(
+                                formatEpochDay(r.dateEpochDay) to contentWidth * 0.16f,
+                                (data.fieldNames[r.fieldId] ?: "") to contentWidth * 0.20f,
+                                item.productName to contentWidth * 0.26f,
+                                "${formatNum(item.quantity)} ${productUnitText(item.unit, data.t)}" to contentWidth * 0.18f,
+                                formatNum(item.totalAmount) to contentWidth * 0.20f
+                            ),
+                            if (prodRowIdx % 2 == 1) fillAlt else null, textPaint
+                        )
+                        prodRowIdx++
                     }
                 }
             }

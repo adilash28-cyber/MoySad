@@ -35,8 +35,8 @@ enum class FieldSection(
             VET,
             OTHER_EXPENSES,
             PRODUCTS,
-            REPORT,
-            PLANNER
+            PLANNER,
+            REPORT
         )
     }
 }

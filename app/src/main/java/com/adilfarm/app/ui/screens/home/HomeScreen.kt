@@ -127,6 +127,7 @@ fun HomeScreen(
     val setLanguage = LocalSetAppLanguage.current
     var confirmDeleteAccount by remember { mutableStateOf(false) }
     var activeFieldId by remember { mutableStateOf<String?>(null) }
+    var selectedFilter by remember { mutableStateOf(0) } // 0 = Все, 1 = Участки, 2 = Фермы
     val snackbarHostState = remember { SnackbarHostState() }
 
     val formattedDate = remember(currentLang) {
@@ -371,7 +372,60 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            val hasPlots = uiState.fields.any { !it.isCattle }
+            val hasFarms = uiState.fields.any { it.isCattle }
+            val showFilterBar = hasPlots && hasFarms
+            if (!showFilterBar && selectedFilter != 0) {
+                selectedFilter = 0
+            }
+            val displayedFields = when (selectedFilter) {
+                1 -> uiState.fields.filter { !it.isCattle }
+                2 -> uiState.fields.filter { it.isCattle }
+                else -> uiState.fields
+            }
+
+            if (showFilterBar) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val filterOptions = listOf(
+                        0 to strings.all,
+                        1 to strings.filterPlots,
+                        2 to strings.filterFarms
+                    )
+                    filterOptions.forEach { (idx, label) ->
+                        val isSelected = selectedFilter == idx
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isSelected) DarkGreen else SurfaceWhite)
+                                .border(1.dp, if (isSelected) DarkGreen else CardBorder, RoundedCornerShape(50))
+                                .clickable {
+                                    activeFieldId = null
+                                    selectedFilter = idx
+                                }
+                                .padding(horizontal = 8.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) SurfaceWhite else DarkGreen,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            } else {
+                Spacer(modifier = Modifier.height(20.dp))
+            }
 
             if (uiState.fields.isEmpty()) {
                 Box(
@@ -411,7 +465,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(uiState.fields, key = { it.id }) { field ->
+                    items(displayedFields, key = { it.id }) { field ->
                         val isActionMode = activeFieldId == field.id
                         FieldGridCard(
                             field = field,

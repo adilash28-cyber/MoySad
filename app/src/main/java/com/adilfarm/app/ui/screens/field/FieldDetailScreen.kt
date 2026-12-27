@@ -109,40 +109,31 @@ fun FieldDetailScreen(
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
-                    if (currentField.isCattle) {
-                        Text(
-                            text = currentField.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = DarkGreen,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { switcherExpanded = true }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = currentField.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = DarkGreen
-                                )
-                                Text(
-                                    text = S.tapToChangePlot,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = SecondaryText
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Outlined.ExpandMore,
-                                contentDescription = S.plotsList,
-                                tint = PrimaryGreen
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { switcherExpanded = true }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = currentField.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = DarkGreen
+                            )
+                            Text(
+                                text = if (currentField.isCattle) S.tapToChangeFarm else S.tapToChangePlot,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SecondaryText
                             )
                         }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Outlined.ExpandMore,
+                            contentDescription = S.plotsList,
+                            tint = PrimaryGreen
+                        )
                     }
 
                     DropdownMenu(

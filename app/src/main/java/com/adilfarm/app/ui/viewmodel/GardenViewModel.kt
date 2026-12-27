@@ -410,6 +410,9 @@ class GardenViewModel(
                     val remoteOtherIds = remote.otherExpenses.map { it.id }.toSet()
                     val remoteHarvestIds = remote.harvestSales.map { it.id }.toSet()
                     val remoteTaskIds = remote.tasks.map { it.id }.toSet()
+                    val remoteFeedIds = remote.feedRecords.map { it.id }.toSet()
+                    val remoteVetIds = remote.vetRecords.map { it.id }.toSet()
+                    val remoteProductIds = remote.productRecords.map { it.id }.toSet()
 
                     val localOnlyFields = local.fields.filter { it.id !in remoteFieldIds }
                     val localOnlyIrr = local.irrigation.filter { it.id !in remoteIrrIds }
@@ -418,6 +421,9 @@ class GardenViewModel(
                     val localOnlyOthers = local.otherExpenses.filter { it.id !in remoteOtherIds }
                     val localOnlyHarvest = local.harvestSales.filter { it.id !in remoteHarvestIds }
                     val localOnlyTasks = local.tasks.filter { it.id !in remoteTaskIds }
+                    val localOnlyFeed = local.feedRecords.filter { it.id !in remoteFeedIds }
+                    val localOnlyVet = local.vetRecords.filter { it.id !in remoteVetIds }
+                    val localOnlyProducts = local.productRecords.filter { it.id !in remoteProductIds }
 
                     // Загружаем в облако все новые гостевые записи без перезаписи существующих
                     localOnlyFields.forEach { gardenRepository.saveField(uid, it) }
@@ -427,6 +433,9 @@ class GardenViewModel(
                     localOnlyOthers.forEach { gardenRepository.saveOtherExpense(uid, it) }
                     localOnlyHarvest.forEach { gardenRepository.saveHarvestSale(uid, it) }
                     localOnlyTasks.forEach { gardenRepository.saveTask(uid, it) }
+                    localOnlyFeed.forEach { gardenRepository.saveFeed(uid, it) }
+                    localOnlyVet.forEach { gardenRepository.saveVet(uid, it) }
+                    localOnlyProducts.forEach { gardenRepository.saveProduct(uid, it) }
 
                     val mergedFields = remote.fields + localOnlyFields
                     val mergedIrr = remote.irrigation + localOnlyIrr
@@ -435,6 +444,9 @@ class GardenViewModel(
                     val mergedOthers = remote.otherExpenses + localOnlyOthers
                     val mergedHarvest = remote.harvestSales + localOnlyHarvest
                     val mergedTasks = remote.tasks + localOnlyTasks
+                    val mergedFeed = remote.feedRecords + localOnlyFeed
+                    val mergedVet = remote.vetRecords + localOnlyVet
+                    val mergedProducts = remote.productRecords + localOnlyProducts
 
                     updateAndPersist { current ->
                         current.copy(
@@ -445,6 +457,9 @@ class GardenViewModel(
                             otherExpenseRecords = mergedOthers,
                             harvestRecords = mergedHarvest,
                             plannerTasks = mergedTasks,
+                            feedRecords = mergedFeed,
+                            vetRecords = mergedVet,
+                            productRecords = mergedProducts,
                             selectedFieldId = current.selectedFieldId
                                 ?.takeIf { id -> mergedFields.any { it.id == id } }
                                 ?: mergedFields.firstOrNull()?.id,
