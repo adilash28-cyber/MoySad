@@ -1,7 +1,10 @@
 package com.adilfarm.app.data.repository
 
 import com.adilfarm.app.data.local.LocalGardenSnapshot
+import com.adilfarm.app.domain.model.FeedRecord
 import com.adilfarm.app.domain.model.Field
+import com.adilfarm.app.domain.model.ProductRecord
+import com.adilfarm.app.domain.model.VetRecord
 import com.adilfarm.app.domain.model.HarvestSaleRecord
 import com.adilfarm.app.domain.model.IrrigationRecord
 import com.adilfarm.app.domain.model.OtherExpenseRecord
@@ -38,7 +41,10 @@ class GardenRepository {
         "treatments",
         "other_expenses",
         "sales",
-        "tasks"
+        "tasks",
+        "feed_records",
+        "vet_records",
+        "product_records"
     )
 
     private fun userDoc(uid: String) =
@@ -79,6 +85,12 @@ class GardenRepository {
             .documents.mapNotNull { d -> d.toObject(HarvestSaleRecord::class.java)?.copy(id = d.id) }
         val tasks = doc.collection("tasks").get().await()
             .documents.mapNotNull { d -> d.toObject(PlannerTask::class.java)?.copy(id = d.id) }
+        val feedRecords = doc.collection("feed_records").get().await()
+            .documents.mapNotNull { d -> d.toObject(FeedRecord::class.java)?.copy(id = d.id) }
+        val vetRecords = doc.collection("vet_records").get().await()
+            .documents.mapNotNull { d -> d.toObject(VetRecord::class.java)?.copy(id = d.id) }
+        val productRecords = doc.collection("product_records").get().await()
+            .documents.mapNotNull { d -> d.toObject(ProductRecord::class.java)?.copy(id = d.id) }
 
         LocalGardenSnapshot(
             fields = fields,
@@ -87,7 +99,10 @@ class GardenRepository {
             treatments = treatments,
             otherExpenses = otherExpenses,
             harvestSales = sales,
-            tasks = tasks
+            tasks = tasks,
+            feedRecords = feedRecords,
+            vetRecords = vetRecords,
+            productRecords = productRecords
         )
     }
 
@@ -114,7 +129,7 @@ class GardenRepository {
     suspend fun deleteFieldAndRecords(uid: String, fieldId: String): Result<Unit> = runCatching {
         val doc = userDoc(uid)
         doc.collection("fields").document(fieldId).delete().await()
-        listOf("irrigation", "works", "treatments", "other_expenses", "sales", "tasks").forEach { col ->
+        listOf("irrigation", "works", "treatments", "other_expenses", "sales", "tasks", "feed_records", "vet_records", "product_records").forEach { col ->
             val snap = doc.collection(col).whereEqualTo("fieldId", fieldId).get().await()
             snap.documents.forEach { d -> d.reference.delete().await() }
         }
@@ -138,6 +153,18 @@ class GardenRepository {
 
     suspend fun saveHarvestSale(uid: String, record: HarvestSaleRecord): Result<Unit> = runCatching {
         userDoc(uid).collection("sales").document(record.id).set(record, SetOptions.merge()).await()
+    }
+
+    suspend fun saveFeed(uid: String, record: FeedRecord): Result<Unit> = runCatching {
+        userDoc(uid).collection("feed_records").document(record.id).set(record, SetOptions.merge()).await()
+    }
+
+    suspend fun saveVet(uid: String, record: VetRecord): Result<Unit> = runCatching {
+        userDoc(uid).collection("vet_records").document(record.id).set(record, SetOptions.merge()).await()
+    }
+
+    suspend fun saveProduct(uid: String, record: ProductRecord): Result<Unit> = runCatching {
+        userDoc(uid).collection("product_records").document(record.id).set(record, SetOptions.merge()).await()
     }
 
     suspend fun saveTask(uid: String, task: PlannerTask): Result<Unit> = runCatching {

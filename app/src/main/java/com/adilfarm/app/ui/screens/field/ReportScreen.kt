@@ -870,7 +870,7 @@ fun ReportScreen(
                         "${formatNumber(first.quantity)} $u × ${formatNumber(first.pricePerUnit)}"
                     } else ""
                     val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
-                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), singleInfo, fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    val sub = listOf(fieldTitle, formatEpochDayShort(rec.dateEpochDay), singleInfo).filter { it.isNotBlank() }.joinToString(" • ")
                     ReportDetailRow(
                         title = title,
                         subtitle = sub,
@@ -895,7 +895,7 @@ fun ReportScreen(
                         rec.items.map { item -> item.productName to formatMoney(item.cost) }
                     } else emptyList()
                     val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
-                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    val sub = listOf(fieldTitle, formatEpochDayShort(rec.dateEpochDay)).filter { it.isNotBlank() }.joinToString(" • ")
                     ReportDetailRow(
                         title = title,
                         subtitle = sub,
@@ -937,7 +937,7 @@ fun ReportScreen(
                         "${formatNumber(first.quantity)} $u × ${formatNumber(first.pricePerUnit)}"
                     } else ""
                     val fieldTitle = uiState.fields.firstOrNull { it.id == rec.fieldId }?.name.orEmpty()
-                    val sub = listOf(formatEpochDayShort(rec.dateEpochDay), singleInfo, fieldTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                    val sub = listOf(fieldTitle, formatEpochDayShort(rec.dateEpochDay), singleInfo).filter { it.isNotBlank() }.joinToString(" • ")
                     ReportDetailRow(
                         title = title,
                         subtitle = sub,

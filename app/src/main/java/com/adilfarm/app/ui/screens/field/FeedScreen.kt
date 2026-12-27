@@ -1,6 +1,5 @@
 package com.adilfarm.app.ui.screens.field
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,8 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,20 +70,23 @@ import com.adilfarm.app.ui.components.CardMoreMenu
 import com.adilfarm.app.ui.components.CardVerticalDivider
 import com.adilfarm.app.ui.components.ConfirmDeleteDialog
 import com.adilfarm.app.ui.components.DatePickerField
+import com.adilfarm.app.ui.components.SectionTotalCard
+import com.adilfarm.app.ui.components.SoftGreenStrip
 import com.adilfarm.app.ui.components.ThousandsSeparatorVisualTransformation
 import com.adilfarm.app.ui.components.farmTextFieldColors
-import com.adilfarm.app.ui.components.formatNumber
 import com.adilfarm.app.ui.components.formatEpochDayShort
+import com.adilfarm.app.ui.components.formatMoney
+import com.adilfarm.app.ui.components.formatNumber
 import com.adilfarm.app.ui.components.parseDecimalInput
 import com.adilfarm.app.ui.components.toEditableNumberString
 import com.adilfarm.app.ui.i18n.S
 import com.adilfarm.app.ui.theme.CardBorder
 import com.adilfarm.app.ui.theme.DangerRed
 import com.adilfarm.app.ui.theme.DarkGreen
+import com.adilfarm.app.ui.theme.LightBackground
 import com.adilfarm.app.ui.theme.PrimaryGreen
 import com.adilfarm.app.ui.theme.PrimaryText
 import com.adilfarm.app.ui.theme.SecondaryText
-import com.adilfarm.app.ui.theme.LightBackground
 import com.adilfarm.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -108,6 +107,7 @@ fun FeedScreen(
     onSave: (FeedRecord) -> Unit,
     onDelete: (String) -> Unit
 ) {
+    val strings = S
     var editingRecord by remember { mutableStateOf<FeedRecord?>(null) }
     var showDialog by remember { mutableStateOf(false) }
     var deletingRecord by remember { mutableStateOf<FeedRecord?>(null) }
@@ -129,10 +129,23 @@ fun FeedScreen(
                 containerColor = PrimaryGreen,
                 contentColor = SurfaceWhite,
                 shape = CircleShape,
-                elevation = FloatingActionButtonDefaults.elevation(4.dp),
-                modifier = Modifier.navigationBarsPadding()
+                elevation = FloatingActionButtonDefaults.elevation(4.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = S.add)
+                Icon(Icons.Default.Add, contentDescription = strings.add)
+            }
+        },
+        bottomBar = {
+            if (records.isNotEmpty()) {
+                SectionTotalCard(
+                    label = strings.totalExpensesLabel,
+                    amountText = formatMoney(totalCost),
+                    amountColor = DangerRed,
+                    backgroundColor = SoftGreenStrip,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                )
             }
         }
     ) { innerPadding ->
@@ -149,7 +162,6 @@ fun FeedScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                // Header bar matching Orchard sections
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -159,13 +171,13 @@ fun FeedScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = S.back,
+                            contentDescription = strings.back,
                             tint = DarkGreen
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = S.secFeed,
+                            text = strings.secFeed,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = DarkGreen,
@@ -183,17 +195,6 @@ fun FeedScreen(
                     }
                 }
 
-                if (records.isNotEmpty()) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        CardAmountStrip(
-                            label = S.totalExpenses + ":",
-                            amountText = formatNumber(totalCost),
-                            amountColor = DangerRed,
-                            stripColor = Color(0xFFFDF0F0)
-                        )
-                    }
-                }
-
                 if (records.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -202,7 +203,7 @@ fun FeedScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = S.noFeedYet,
+                            text = strings.noFeedYet,
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodyLarge
                         )
@@ -243,7 +244,7 @@ fun FeedScreen(
 
     deletingRecord?.let { rec ->
         ConfirmDeleteDialog(
-            title = S.deleteFeedTitle,
+            title = strings.deleteFeedTitle,
             message = rec.items.firstOrNull()?.feedName.orEmpty(),
             onDismiss = { deletingRecord = null },
             onConfirmDelete = {
@@ -260,19 +261,8 @@ private fun FeedRecordCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(true) }
-    val firstItem = record.items.firstOrNull()
-    val hasMultiple = record.items.size > 1
-    val titleText = if (hasMultiple) {
-        "${firstItem?.feedName.orEmpty()} +${record.items.size - 1}"
-    } else {
-        firstItem?.feedName.orEmpty()
-    }
-
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = hasMultiple || record.note.isNotBlank()) { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceWhite.copy(alpha = 0.96f)),
         border = BorderStroke(1.dp, CardBorder),
@@ -288,37 +278,34 @@ private fun FeedRecordCard(
                 CardVerticalDivider(heightDp = 50)
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = titleText,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
-                        color = PrimaryText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!hasMultiple && firstItem != null) {
-                        val unitStr = feedUnitLabel(FeedUnit.fromNameOrDefault(firstItem.unit))
-                        Spacer(modifier = Modifier.height(3.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    record.items.forEach { item ->
+                        val unitStr = feedUnitLabel(FeedUnit.fromNameOrDefault(item.unit))
+                        Column {
+                            Text(
+                                text = item.feedName,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                color = PrimaryText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${formatNumber(item.quantity)} $unitStr × ${formatNumber(item.pricePerUnit)}",
+                                fontSize = 13.sp,
+                                color = SecondaryText
+                            )
+                        }
+                    }
+                    if (record.note.isNotBlank()) {
                         Text(
-                            text = "${formatNumber(firstItem.quantity)} $unitStr × ${formatNumber(firstItem.pricePerUnit)}",
+                            text = record.note,
                             fontSize = 13.sp,
                             color = SecondaryText
                         )
-                    } else if (hasMultiple) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "${record.items.size}",
-                                fontSize = 12.sp,
-                                color = SecondaryText
-                            )
-                            Icon(
-                                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = SecondaryText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
                 }
 
@@ -330,52 +317,12 @@ private fun FeedRecordCard(
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp, start = 4.dp, end = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (hasMultiple) {
-                        record.items.forEach { item ->
-                            val u = feedUnitLabel(FeedUnit.fromNameOrDefault(item.unit))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "${item.feedName} (${formatNumber(item.quantity)} $u × ${formatNumber(item.pricePerUnit)})",
-                                    fontSize = 13.sp,
-                                    color = PrimaryText,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = formatNumber(item.totalAmount),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = DangerRed
-                                )
-                            }
-                        }
-                    }
-                    if (record.note.isNotBlank()) {
-                        Text(
-                            text = record.note,
-                            fontSize = 13.sp,
-                            color = SecondaryText
-                        )
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(10.dp))
             CardAmountStrip(
                 label = S.totalAmountLabel,
-                amountText = formatNumber(record.totalAmount),
+                amountText = formatMoney(record.totalAmount),
                 amountColor = DangerRed,
-                stripColor = Color(0xFFFDF0F0)
+                stripColor = SoftGreenStrip
             )
         }
     }
@@ -400,11 +347,11 @@ private fun FeedEditorDialog(
     onDismiss: () -> Unit,
     onSave: (FeedRecord) -> Unit
 ) {
+    val strings = S
     var dateEpochDay by remember {
         mutableStateOf(initial?.dateEpochDay ?: LocalDate.now().toEpochDay())
     }
     var note by remember { mutableStateOf(initial?.note ?: "") }
-    val strings = S
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val rows = remember {
@@ -438,7 +385,7 @@ private fun FeedEditorDialog(
         shape = RoundedCornerShape(20.dp),
         title = {
             Text(
-                text = if (initial == null) S.newFeedTitle else S.editFeedTitle,
+                text = if (initial == null) strings.newFeedTitle else strings.editFeedTitle,
                 color = DarkGreen,
                 fontWeight = FontWeight.Bold
             )
@@ -451,7 +398,7 @@ private fun FeedEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 DatePickerField(
-                    label = S.date,
+                    label = strings.date,
                     epochDay = dateEpochDay,
                     onDateSelected = { dateEpochDay = it }
                 )
@@ -473,7 +420,7 @@ private fun FeedEditorDialog(
                             OutlinedTextField(
                                 value = row.name,
                                 onValueChange = { row.name = it; errorMsg = null },
-                                label = { Text(S.feedNameRequired) },
+                                label = { Text(strings.feedNameRequired) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
@@ -495,7 +442,7 @@ private fun FeedEditorDialog(
                                 row.qty = input.filter { it.isDigit() || it == '.' || it == ',' || it == ' ' }
                                 errorMsg = null
                             },
-                            label = { Text(S.quantityRequired) },
+                            label = { Text(strings.quantityRequired) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             visualTransformation = ThousandsSeparatorVisualTransformation(),
                             singleLine = true,
@@ -504,7 +451,6 @@ private fun FeedEditorDialog(
                             colors = farmTextFieldColors()
                         )
 
-                        // Pill unit buttons: кг | тюк | мешок
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -542,7 +488,7 @@ private fun FeedEditorDialog(
                                 row.price = input.filter { it.isDigit() || it == '.' || it == ',' || it == ' ' }
                                 errorMsg = null
                             },
-                            label = { Text(S.pricePerUnitRequired) },
+                            label = { Text(strings.pricePerUnitRequired) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             visualTransformation = ThousandsSeparatorVisualTransformation(),
                             singleLine = true,
@@ -554,7 +500,7 @@ private fun FeedEditorDialog(
                         val rowSum = (parseDecimalInput(row.qty) ?: 0.0) * (parseDecimalInput(row.price) ?: 0.0)
                         if (rowSum > 0) {
                             Text(
-                                text = "${S.totalAmountLabel} ${formatNumber(rowSum)}",
+                                text = "${strings.totalAmountLabel} ${formatMoney(rowSum)}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = DangerRed
@@ -569,22 +515,22 @@ private fun FeedEditorDialog(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(S.addAnotherBtn, color = DarkGreen, fontWeight = FontWeight.SemiBold)
+                    Text(strings.addAnotherBtn, color = DarkGreen, fontWeight = FontWeight.SemiBold)
                 }
 
                 if (totalPreview > 0) {
                     CardAmountStrip(
-                        label = S.totalAmountLabel,
-                        amountText = formatNumber(totalPreview),
+                        label = strings.totalAmountLabel,
+                        amountText = formatMoney(totalPreview),
                         amountColor = DangerRed,
-                        stripColor = Color(0xFFFDF0F0)
+                        stripColor = SoftGreenStrip
                     )
                 }
 
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text(S.noteOptional) },
+                    label = { Text(strings.noteOptional) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = farmTextFieldColors()
@@ -597,7 +543,7 @@ private fun FeedEditorDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(S.cancel, color = SecondaryText)
+                Text(strings.cancel, color = SecondaryText)
             }
         },
         confirmButton = {
@@ -633,7 +579,7 @@ private fun FeedEditorDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
             ) {
-                Text(S.save)
+                Text(strings.save)
             }
         }
     )

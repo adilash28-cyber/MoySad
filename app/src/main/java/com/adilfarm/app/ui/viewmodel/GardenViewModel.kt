@@ -298,7 +298,10 @@ class GardenViewModel(
                 treatments = s.treatmentRecords,
                 otherExpenses = s.otherExpenseRecords,
                 harvestSales = s.harvestRecords,
-                tasks = s.plannerTasks
+                tasks = s.plannerTasks,
+                feedRecords = s.feedRecords,
+                vetRecords = s.vetRecords,
+                productRecords = s.productRecords
             )
         } else null
         _uiState.update { it.copy(isAuthLoading = true, authError = null) }
@@ -348,7 +351,10 @@ class GardenViewModel(
                         remote.treatments.isNotEmpty() ||
                         remote.otherExpenses.isNotEmpty() ||
                         remote.harvestSales.isNotEmpty() ||
-                        remote.tasks.isNotEmpty()
+                        remote.tasks.isNotEmpty() ||
+                        remote.feedRecords.isNotEmpty() ||
+                        remote.vetRecords.isNotEmpty() ||
+                        remote.productRecords.isNotEmpty()
                     if (hasRemoteData) {
                         updateAndPersist { current ->
                             current.copy(
@@ -359,6 +365,9 @@ class GardenViewModel(
                                 otherExpenseRecords = remote.otherExpenses,
                                 harvestRecords = remote.harvestSales,
                                 plannerTasks = remote.tasks,
+                                feedRecords = remote.feedRecords,
+                                vetRecords = remote.vetRecords,
+                                productRecords = remote.productRecords,
                                 selectedFieldId = remote.fields.firstOrNull()?.id,
                                 isLoading = false,
                                 isCloudConnected = true
@@ -386,7 +395,7 @@ class GardenViewModel(
     private fun hasAnyData(s: LocalGardenSnapshot): Boolean =
         s.fields.isNotEmpty() || s.irrigation.isNotEmpty() || s.works.isNotEmpty() ||
             s.treatments.isNotEmpty() || s.otherExpenses.isNotEmpty() ||
-            s.harvestSales.isNotEmpty() || s.tasks.isNotEmpty()
+            s.harvestSales.isNotEmpty() || s.tasks.isNotEmpty() || s.feedRecords.isNotEmpty() || s.vetRecords.isNotEmpty() || s.productRecords.isNotEmpty()
 
     private fun mergeAndSyncGuestData(uid: String, local: LocalGardenSnapshot) {
         if (!gardenRepository.isCloudAvailable) return
@@ -844,11 +853,19 @@ class GardenViewModel(
             val updated = state.feedRecords.filterNot { it.id == finalRecord.id } + finalRecord
             state.copy(feedRecords = updated)
         }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable) {
+            viewModelScope.launch { gardenRepository.saveFeed(uid, finalRecord) }
+        }
     }
 
     fun deleteFeed(id: String) {
         updateAndPersist { state ->
             state.copy(feedRecords = state.feedRecords.filterNot { it.id == id })
+        }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable) {
+            viewModelScope.launch { gardenRepository.deleteDocument(uid, "feed_records", id) }
         }
     }
 
@@ -864,11 +881,19 @@ class GardenViewModel(
             val updated = state.vetRecords.filterNot { it.id == finalRecord.id } + finalRecord
             state.copy(vetRecords = updated)
         }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable) {
+            viewModelScope.launch { gardenRepository.saveVet(uid, finalRecord) }
+        }
     }
 
     fun deleteVet(id: String) {
         updateAndPersist { state ->
             state.copy(vetRecords = state.vetRecords.filterNot { it.id == id })
+        }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable) {
+            viewModelScope.launch { gardenRepository.deleteDocument(uid, "vet_records", id) }
         }
     }
 
@@ -884,11 +909,19 @@ class GardenViewModel(
             val updated = state.productRecords.filterNot { it.id == finalRecord.id } + finalRecord
             state.copy(productRecords = updated)
         }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable) {
+            viewModelScope.launch { gardenRepository.saveProduct(uid, finalRecord) }
+        }
     }
 
     fun deleteProduct(id: String) {
         updateAndPersist { state ->
             state.copy(productRecords = state.productRecords.filterNot { it.id == id })
+        }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable) {
+            viewModelScope.launch { gardenRepository.deleteDocument(uid, "product_records", id) }
         }
     }
 
