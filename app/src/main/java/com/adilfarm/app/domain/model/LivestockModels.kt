@@ -1,5 +1,7 @@
 package com.adilfarm.app.domain.model
 
+import java.math.BigDecimal
+
 /**
  * Упрощённые универсальные модели данных модуля «Ферма»
  * (животноводство и пчеловодство: коровы, овцы, свиньи, птица, пчёлы).
@@ -23,7 +25,9 @@ data class FeedItem(
     val pricePerUnit: Double = 0.0
 ) {
     val totalAmount: Double
-        get() = quantity * pricePerUnit
+        get() = BigDecimal.valueOf(quantity)
+            .multiply(BigDecimal.valueOf(pricePerUnit))
+            .toDouble()
 }
 
 data class FeedRecord(
@@ -36,7 +40,12 @@ data class FeedRecord(
     val items: List<FeedItem> = emptyList()
 ) {
     val totalAmount: Double
-        get() = items.sumOf { it.totalAmount }
+        get() = items.fold(BigDecimal.ZERO) { acc, item ->
+            acc.add(
+                BigDecimal.valueOf(item.quantity)
+                    .multiply(BigDecimal.valueOf(item.pricePerUnit))
+            )
+        }.toDouble()
 }
 
 data class VetItem(
@@ -54,7 +63,9 @@ data class VetRecord(
     val items: List<VetItem> = emptyList()
 ) {
     val totalAmount: Double
-        get() = items.sumOf { it.cost }
+        get() = items.fold(BigDecimal.ZERO) { acc, item ->
+            acc.add(BigDecimal.valueOf(item.cost))
+        }.toDouble()
 }
 
 enum class ProductUnit(val routeKey: String) {
@@ -76,7 +87,9 @@ data class ProductItem(
     val pricePerUnit: Double = 0.0
 ) {
     val totalAmount: Double
-        get() = quantity * pricePerUnit
+        get() = BigDecimal.valueOf(quantity)
+            .multiply(BigDecimal.valueOf(pricePerUnit))
+            .toDouble()
 }
 
 data class ProductRecord(
@@ -89,5 +102,10 @@ data class ProductRecord(
     val items: List<ProductItem> = emptyList()
 ) {
     val totalAmount: Double
-        get() = items.sumOf { it.totalAmount }
+        get() = items.fold(BigDecimal.ZERO) { acc, item ->
+            acc.add(
+                BigDecimal.valueOf(item.quantity)
+                    .multiply(BigDecimal.valueOf(item.pricePerUnit))
+            )
+        }.toDouble()
 }
