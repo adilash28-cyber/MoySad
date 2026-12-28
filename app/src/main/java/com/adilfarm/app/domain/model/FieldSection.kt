@@ -16,7 +16,7 @@ enum class FieldSection(
     FEED("Корма", "feed"),
     VET("Ветеринария", "vet"),
     PRODUCTS("Продукция", "products"),
-    PLANNER("Планировщик", "planner"),
+    PLANNER("Планы", "planner"),
     REPORT("Отчёт", "report");
 
     companion object {

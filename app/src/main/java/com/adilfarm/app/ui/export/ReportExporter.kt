@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
+import com.adilfarm.app.domain.model.DiaryNote
 import com.adilfarm.app.domain.model.FeedRecord
 import com.adilfarm.app.domain.model.FeedUnit
 import com.adilfarm.app.domain.model.MeasurementUnit
@@ -127,7 +128,12 @@ object ReportExporter {
         val vetServiceCol: String,
         val productNameCol: String,
         val totalExpensesAllLabel: String,
-        val safeAll: String
+        val safeAll: String,
+        val diarySheetName: String,
+        val diarySectionTitle: String,
+        val diaryColTitle: String,
+        val diaryColNote: String,
+        val diaryNoteFallback: String
     )
 
     private val ruTexts = ReportTexts(
@@ -220,7 +226,12 @@ object ReportExporter {
         vetServiceCol = "Препарат / услуга",
         productNameCol = "Название продукции",
         totalExpensesAllLabel = "Всего расходов",
-        safeAll = "Vse"
+        safeAll = "Vse",
+        diarySheetName = "Дневник",
+        diarySectionTitle = "Дневник наблюдений",
+        diaryColTitle = "Заголовок",
+        diaryColNote = "Заметка",
+        diaryNoteFallback = "Запись"
     )
 
     private val hyTexts = ReportTexts(
@@ -313,7 +324,12 @@ object ReportExporter {
         vetServiceCol = "Դեղեր և ծառայություն",
         productNameCol = "Արտադրանքի անվանումը",
         totalExpensesAllLabel = "Ընդհանուր ծախս",
-        safeAll = "Bolory"
+        safeAll = "Bolory",
+        diarySheetName = "Օրագիր",
+        diarySectionTitle = "Դիտարկումների օրագիր",
+        diaryColTitle = "Վերնագիր",
+        diaryColNote = "Գրառում",
+        diaryNoteFallback = "Գրառում"
     )
 
     private fun textsFor(context: Context): ReportTexts =
@@ -337,6 +353,7 @@ object ReportExporter {
         val feed: List<FeedRecord>,
         val vet: List<VetRecord>,
         val products: List<ProductRecord>,
+        val diaryNotes: List<DiaryNote>,
         val fieldNames: Map<String, String>,
         val t: ReportTexts
     )
@@ -409,6 +426,9 @@ object ReportExporter {
                 .sortedBy { it.dateEpochDay },
             products = uiState.productRecords
                 .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+                .sortedBy { it.dateEpochDay },
+            diaryNotes = uiState.diaryNotes
+                .filter { fieldId == null && it.dateEpochDay in start..end }
                 .sortedBy { it.dateEpochDay },
             fieldNames = fieldNames,
             t = t
@@ -580,6 +600,9 @@ object ReportExporter {
             }
             if (data.hasFarmsInScope || data.products.isNotEmpty()) {
                 add(buildProductsSheet(data))
+            }
+            if (data.diaryNotes.isNotEmpty()) {
+                add(buildDiarySheet(data))
             }
         }
 
@@ -1159,6 +1182,36 @@ object ReportExporter {
         return XSheet(data.t.vetLabel.take(31), listOf(14.0, 14.0, 20.0, 28.0, 14.0, 26.0), rows)
     }
 
+    private fun buildDiarySheet(data: ExportData): XSheet {
+        val rows = mutableListOf<List<XCell>>()
+        rows.add(listOf(XCell.Str("${data.t.diarySectionTitle} — ${data.year}", 1)))
+        rows.add(listOf(XCell.Str(data.scopeLabel, 8)))
+        rows.add(emptyList())
+        rows.add(
+            listOf(
+                XCell.Str(data.t.date, 2),
+                XCell.Str(data.t.diaryColTitle, 2),
+                XCell.Str(data.t.diaryColNote, 2)
+            )
+        )
+        data.diaryNotes.forEachIndexed { idx, n ->
+            val st = if (idx % 2 == 1) 3 else 0
+            val noteTitle = n.title.ifBlank { "${data.t.diaryNoteFallback} ${idx + 1}" }
+            rows.add(
+                listOf(
+                    XCell.Str(formatEpochDay(n.dateEpochDay), st),
+                    XCell.Str(noteTitle, st),
+                    XCell.Str(n.text, st)
+                )
+            )
+        }
+        return XSheet(
+            name = data.t.diarySheetName.take(31),
+            colWidths = listOf(14.0, 24.0, 64.0),
+            rows = rows
+        )
+    }
+
     private fun buildProductsSheet(data: ExportData): XSheet {
         val rows = mutableListOf<List<XCell>>()
         rows.add(listOf(XCell.Str("${data.t.productsLabel} • ${data.year} • ${data.scopeLabel}", 1)))
@@ -1684,6 +1737,38 @@ object ReportExporter {
                             if (prodRowIdx % 2 == 1) fillAlt else null, textPaint
                         )
                         prodRowIdx++
+                    }
+                }
+            }
+
+            // Diary notes (separate section, no monthly split)
+            if (data.diaryNotes.isNotEmpty()) {
+                y += 14f
+                newPageIfNeeded(48f)
+                canvas.drawText("${data.t.diarySectionTitle} (${data.year})", margin, y + 8f, sectionPaint)
+                y += 14f
+                drawRow(
+                    listOf(
+                        data.t.date to contentWidth * 0.16f,
+                        data.t.diaryColTitle to contentWidth * 0.24f,
+                        data.t.diaryColNote to contentWidth * 0.60f
+                    ),
+                    fillHeader, headerTextPaint
+                )
+                data.diaryNotes.forEachIndexed { idx, n ->
+                    val noteTitle = n.title.ifBlank { "${data.t.diaryNoteFallback} ${idx + 1}" }
+                    val singleLineNote = n.text.replace("\n", " ").trim()
+                    val chunks = if (singleLineNote.isEmpty()) listOf("") else singleLineNote.chunked(62)
+                    chunks.forEachIndexed { cIdx, chunk ->
+                        drawRow(
+                            listOf(
+                                (if (cIdx == 0) formatEpochDay(n.dateEpochDay) else "") to contentWidth * 0.16f,
+                                (if (cIdx == 0) noteTitle else "") to contentWidth * 0.24f,
+                                chunk to contentWidth * 0.60f
+                            ),
+                            if (idx % 2 == 1) fillAlt else null,
+                            textPaint
+                        )
                     }
                 }
             }

@@ -2,6 +2,7 @@ package com.adilfarm.app.data.repository
 
 import com.adilfarm.app.data.local.LocalGardenSnapshot
 import com.adilfarm.app.domain.model.FeedRecord
+import com.adilfarm.app.domain.model.DiaryNote
 import com.adilfarm.app.domain.model.Field
 import com.adilfarm.app.domain.model.ProductRecord
 import com.adilfarm.app.domain.model.VetRecord
@@ -44,7 +45,8 @@ class GardenRepository {
         "tasks",
         "feed_records",
         "vet_records",
-        "product_records"
+        "product_records",
+        "diary_notes"
     )
 
     private fun userDoc(uid: String) =
@@ -91,6 +93,8 @@ class GardenRepository {
             .documents.mapNotNull { d -> d.toObject(VetRecord::class.java)?.copy(id = d.id) }
         val productRecords = doc.collection("product_records").get().await()
             .documents.mapNotNull { d -> d.toObject(ProductRecord::class.java)?.copy(id = d.id) }
+        val diaryNotes = doc.collection("diary_notes").get().await()
+            .documents.mapNotNull { d -> d.toObject(DiaryNote::class.java)?.copy(id = d.id) }
 
         LocalGardenSnapshot(
             fields = fields,
@@ -102,7 +106,8 @@ class GardenRepository {
             tasks = tasks,
             feedRecords = feedRecords,
             vetRecords = vetRecords,
-            productRecords = productRecords
+            productRecords = productRecords,
+            diaryNotes = diaryNotes
         )
     }
 
@@ -169,6 +174,10 @@ class GardenRepository {
 
     suspend fun saveTask(uid: String, task: PlannerTask): Result<Unit> = runCatching {
         userDoc(uid).collection("tasks").document(task.id).set(task, SetOptions.merge()).await()
+    }
+
+    suspend fun saveDiaryNote(uid: String, note: DiaryNote): Result<Unit> = runCatching {
+        userDoc(uid).collection("diary_notes").document(note.id).set(note, SetOptions.merge()).await()
     }
 
     suspend fun deleteDocument(uid: String, collection: String, docId: String): Result<Unit> = runCatching {

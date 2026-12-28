@@ -21,6 +21,7 @@ import com.adilfarm.app.ui.screens.field.OtherExpensesScreen
 import com.adilfarm.app.ui.screens.field.PlannerScreen
 import com.adilfarm.app.ui.screens.field.ReportScreen
 import com.adilfarm.app.ui.screens.field.TreatmentFertilizerScreen
+import com.adilfarm.app.ui.screens.field.DiaryScreen
 import com.adilfarm.app.ui.screens.field.WorkScreen
 import com.adilfarm.app.ui.screens.auth.LoginScreen
 import com.adilfarm.app.ui.screens.home.HomeScreen
@@ -31,6 +32,7 @@ private object Routes {
     const val HOME = "home"
     const val GLOBAL_REPORT = "report/all"
     const val GLOBAL_PLANNER = "planner/all"
+    const val DIARY = "diary"
     const val FIELD = "field/{fieldId}"
     const val SECTION = "field/{fieldId}/section/{sectionKey}"
 
@@ -94,6 +96,9 @@ fun MoySadNavGraph(
                 },
                 onOpenGlobalPlanner = {
                     navController.navigate(Routes.GLOBAL_PLANNER)
+                },
+                onOpenDiary = {
+                    navController.navigate(Routes.DIARY)
                 },
                 onOpenLogin = {
                     navController.navigate(Routes.LOGIN)
@@ -263,6 +268,19 @@ fun MoySadNavGraph(
                 onToggleComplete = { id -> viewModel.toggleTaskCompleted(id) },
                 onDelete = { id -> viewModel.deleteTask(id) },
                 onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.DIARY) {
+            DiaryScreen(
+                notes = uiState.diaryNotes,
+                onBack = { navController.popBackStack() },
+                onSaveNote = { dateEpochDay, title, text, existingId ->
+                    viewModel.saveDiaryNote(dateEpochDay, title, text, existingId)
+                },
+                onDeleteNote = { noteId ->
+                    viewModel.deleteDiaryNote(noteId)
+                }
             )
         }
 
