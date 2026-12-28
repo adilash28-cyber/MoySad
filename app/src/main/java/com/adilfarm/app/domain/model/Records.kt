@@ -189,3 +189,16 @@ data class PlannerTask(
     val updatedAt: Long = System.currentTimeMillis(),
     val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
 )
+
+/**
+ * Личный дневник наблюдений (доступен только после входа через Google; скрыт в 7-дневном демо).
+ * Без разбивки по месяцам, без денежных полей и без напоминаний.
+ */
+data class DiaryNote(
+    val id: String = "",
+    val title: String = "",
+    val dateEpochDay: Long = 0L,
+    val text: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = SectionLimits.CURRENT_SCHEMA_VERSION
+)

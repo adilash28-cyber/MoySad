@@ -8,6 +8,7 @@ import com.adilfarm.app.data.local.LocalGardenSnapshot
 import com.adilfarm.app.data.local.LocalGardenStorage
 import com.adilfarm.app.data.repository.AuthRepository
 import com.adilfarm.app.data.repository.GardenRepository
+import com.adilfarm.app.domain.model.DiaryNote
 import com.adilfarm.app.domain.model.FarmType
 import com.adilfarm.app.domain.model.FeedRecord
 import com.adilfarm.app.domain.model.Field
@@ -44,6 +45,7 @@ data class GardenUiState(
     val feedRecords: List<FeedRecord> = emptyList(),
     val vetRecords: List<VetRecord> = emptyList(),
     val productRecords: List<ProductRecord> = emptyList(),
+    val diaryNotes: List<DiaryNote> = emptyList(),
     val selectedFieldId: String? = null,
     val isLoading: Boolean = false,
     val isAuthLoading: Boolean = false,
@@ -369,6 +371,7 @@ class GardenViewModel(
                                 feedRecords = remote.feedRecords,
                                 vetRecords = remote.vetRecords,
                                 productRecords = remote.productRecords,
+                                diaryNotes = remote.diaryNotes,
                                 selectedFieldId = remote.fields.firstOrNull()?.id,
                                 isLoading = false,
                                 isCloudConnected = true
@@ -453,7 +456,7 @@ class GardenViewModel(
                     syncCollection("Защита и удобрения", localOnlyTreats) { gardenRepository.saveTreatment(uid, it) }
                     syncCollection("Прочие расходы", localOnlyOthers) { gardenRepository.saveOtherExpense(uid, it) }
                     syncCollection("Урожай", localOnlyHarvest) { gardenRepository.saveHarvestSale(uid, it) }
-                    syncCollection("Планировщик", localOnlyTasks) { gardenRepository.saveTask(uid, it) }
+                    syncCollection("Планы", localOnlyTasks) { gardenRepository.saveTask(uid, it) }
                     syncCollection("Корма", localOnlyFeed) { gardenRepository.saveFeed(uid, it) }
                     syncCollection("Ветеринария", localOnlyVet) { gardenRepository.saveVet(uid, it) }
                     syncCollection("Продукция", localOnlyProducts) { gardenRepository.saveProduct(uid, it) }
@@ -487,6 +490,7 @@ class GardenViewModel(
                             feedRecords = mergedFeed,
                             vetRecords = mergedVet,
                             productRecords = mergedProducts,
+                            diaryNotes = remote.diaryNotes,
                             selectedFieldId = current.selectedFieldId
                                 ?.takeIf { id -> mergedFields.any { it.id == id } }
                                 ?: mergedFields.firstOrNull()?.id,
@@ -580,7 +584,8 @@ class GardenViewModel(
                 tasks = state.plannerTasks,
                 feedRecords = state.feedRecords,
                 vetRecords = state.vetRecords,
-                productRecords = state.productRecords
+                productRecords = state.productRecords,
+                diaryNotes = state.diaryNotes
             )
         )
     }
@@ -986,10 +991,46 @@ class GardenViewModel(
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
     }
+
+    // ==================== Дневник наблюдений (только для авторизованных) ====================
+
+    fun saveDiaryNote(dateEpochDay: Long, title: String, text: String, existingId: String? = null) {
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) return
+        val cleanTitle = title.trim()
+        val note = DiaryNote(
+            id = existingId ?: UUID.randomUUID().toString(),
+            title = cleanTitle,
+            dateEpochDay = dateEpochDay,
+            text = cleanText,
+            updatedAt = System.currentTimeMillis(),
+            schemaVersion = SectionLimits.CURRENT_SCHEMA_VERSION
+        )
+        updateAndPersist { state ->
+            val updated = if (existingId == null) {
+                state.diaryNotes + note
+            } else {
+                state.diaryNotes.map { if (it.id == existingId) note else it }
+            }
+            state.copy(diaryNotes = updated)
+        }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable && !_uiState.value.isGuestMode) {
+            viewModelScope.launch {
+                gardenRepository.saveDiaryNote(uid, note)
+            }
+        }
+    }
+
+    fun deleteDiaryNote(noteId: String) {
+        updateAndPersist { state ->
+            state.copy(diaryNotes = state.diaryNotes.filterNot { it.id == noteId })
+        }
+        val uid = authRepository.currentUserId
+        if (uid != null && gardenRepository.isCloudAvailable && !_uiState.value.isGuestMode) {
+            viewModelScope.launch {
+                gardenRepository.deleteDocument(uid, "diary_notes", noteId)
+            }
+        }
+    }
 }
-
-
-private const val KEY_TRIAL_START_MS = "trial_start_ms"
-private const val KEY_GUEST_ACTIVE = "guest_active"
-private const val TRIAL_DAYS = 7
-private const val DAY_MS = 24L * 60L * 60L * 1000L

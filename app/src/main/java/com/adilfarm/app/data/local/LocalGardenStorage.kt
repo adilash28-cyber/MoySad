@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import com.adilfarm.app.domain.model.FarmType
 import com.adilfarm.app.domain.model.FeedItem
 import com.adilfarm.app.domain.model.FeedRecord
+import com.adilfarm.app.domain.model.DiaryNote
 import com.adilfarm.app.domain.model.Field
 import com.adilfarm.app.domain.model.ProductItem
 import com.adilfarm.app.domain.model.ProductRecord
@@ -32,7 +33,8 @@ data class LocalGardenSnapshot(
     val tasks: List<PlannerTask> = emptyList(),
     val feedRecords: List<FeedRecord> = emptyList(),
     val vetRecords: List<VetRecord> = emptyList(),
-    val productRecords: List<ProductRecord> = emptyList()
+    val productRecords: List<ProductRecord> = emptyList(),
+    val diaryNotes: List<DiaryNote> = emptyList()
 )
 
 /**
@@ -326,9 +328,26 @@ class LocalGardenStorage(context: Context) {
                 }
             }
 
+        val diaryNotes = buildList {
+            val arr = root.optJSONArray("diaryNotes") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                add(
+                    DiaryNote(
+                        id = o.getString("id"),
+                        title = o.optString("title"),
+                        dateEpochDay = o.optLong("dateEpochDay"),
+                        text = o.optString("text"),
+                        updatedAt = o.optLong("updatedAt"),
+                        schemaVersion = o.optInt("schemaVersion", 1)
+                    )
+                )
+            }
+        }
+
         return LocalGardenSnapshot(
             fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks,
-            feedRecords, vetRecords, productRecords
+            feedRecords, vetRecords, productRecords, diaryNotes
         )
     }
 
@@ -532,6 +551,19 @@ class LocalGardenStorage(context: Context) {
                             })
                         }
                     })
+                })
+            }
+        })
+
+        root.put("diaryNotes", JSONArray().apply {
+            snapshot.diaryNotes.forEach { n ->
+                put(JSONObject().apply {
+                    put("id", n.id)
+                    put("title", n.title)
+                    put("dateEpochDay", n.dateEpochDay)
+                    put("text", n.text)
+                    put("updatedAt", n.updatedAt)
+                    put("schemaVersion", n.schemaVersion)
                 })
             }
         })

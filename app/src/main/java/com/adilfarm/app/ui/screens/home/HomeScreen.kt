@@ -111,6 +111,7 @@ fun HomeScreen(
     onOpenField: (String) -> Unit,
     onOpenGlobalReport: () -> Unit,
     onOpenGlobalPlanner: () -> Unit,
+    onOpenDiary: () -> Unit,
     onOpenLogin: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
@@ -292,37 +293,94 @@ fun HomeScreen(
             ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Кнопки «Отчёт» и «Планировщик» на всю ширину экрана
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (uiState.isSignedIn && !uiState.isGuestMode) {
+                // Авторизованный режим: «Дневник» | «Планы», ниже широкая «Отчёт»
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(SurfaceWhite)
+                            .border(width = 1.dp, color = CardBorder, shape = RoundedCornerShape(50))
+                            .clickable {
+                                activeFieldId = null
+                                onOpenDiary()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_section_diary),
+                            contentDescription = strings.diaryTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.diaryTitle,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DarkGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(SurfaceWhite)
+                            .border(width = 1.dp, color = CardBorder, shape = RoundedCornerShape(50))
+                            .clickable {
+                                activeFieldId = null
+                                onOpenGlobalPlanner()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_section_planner),
+                            contentDescription = strings.globalPlanner,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.secPlanner,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DarkGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
                         .background(SurfaceWhite)
-                        .border(
-                            width = 1.dp,
-                            color = CardBorder,
-                            shape = RoundedCornerShape(50)
-                        )
+                        .border(width = 1.dp, color = CardBorder, shape = RoundedCornerShape(50))
                         .clickable {
                             activeFieldId = null
                             onOpenGlobalReport()
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_section_report),
                         contentDescription = strings.globalReport,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                        modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -334,41 +392,73 @@ fun HomeScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            } else {
+                // 7-дневное демо: оставляем всё точно как было в v68.1 («Отчёт» | «Планы» в один ряд)
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(SurfaceWhite)
-                        .border(
-                            width = 1.dp,
-                            color = CardBorder,
-                            shape = RoundedCornerShape(50)
-                        )
-                        .clickable {
-                            activeFieldId = null
-                            onOpenGlobalPlanner()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_section_planner),
-                        contentDescription = strings.globalPlanner,
-                        contentScale = ContentScale.Crop,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = strings.secPlanner,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DarkGreen,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(SurfaceWhite)
+                            .border(width = 1.dp, color = CardBorder, shape = RoundedCornerShape(50))
+                            .clickable {
+                                activeFieldId = null
+                                onOpenGlobalReport()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_section_report),
+                            contentDescription = strings.globalReport,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.secReport,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DarkGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(SurfaceWhite)
+                            .border(width = 1.dp, color = CardBorder, shape = RoundedCornerShape(50))
+                            .clickable {
+                                activeFieldId = null
+                                onOpenGlobalPlanner()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_section_planner),
+                            contentDescription = strings.globalPlanner,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.secPlanner,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DarkGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
