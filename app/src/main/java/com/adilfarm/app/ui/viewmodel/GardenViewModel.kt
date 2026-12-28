@@ -1034,3 +1034,8 @@ class GardenViewModel(
         }
     }
 }
+
+private const val KEY_TRIAL_START_MS = "trial_start_ms"
+private const val KEY_GUEST_ACTIVE = "guest_active"
+private const val TRIAL_DAYS = 7
+private const val DAY_MS = 24L * 60L * 60L * 1000L

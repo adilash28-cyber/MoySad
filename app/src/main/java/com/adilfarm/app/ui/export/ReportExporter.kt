@@ -428,7 +428,7 @@ object ReportExporter {
                 .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
                 .sortedBy { it.dateEpochDay },
             diaryNotes = uiState.diaryNotes
-                .filter { (fieldId == null || it.fieldId == fieldId) && it.dateEpochDay in start..end }
+                .filter { fieldId == null && it.dateEpochDay in start..end }
                 .sortedBy { it.dateEpochDay },
             fieldNames = fieldNames,
             t = t
