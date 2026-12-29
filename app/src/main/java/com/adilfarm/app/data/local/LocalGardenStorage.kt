@@ -47,6 +47,7 @@ class LocalGardenStorage(context: Context) {
     private val backupFile = File(context.filesDir, "moysad_local_data_v1.backup.json")
     private val atomicFile = AtomicFile(file)
 
+    @Synchronized
     fun load(): LocalGardenSnapshot {
         if (file.exists() || File(file.path + ".bak").exists()) {
             runCatching {
@@ -60,6 +61,19 @@ class LocalGardenStorage(context: Context) {
             }.onSuccess { return it }
         }
         return LocalGardenSnapshot()
+    }
+
+    /**
+     * Полностью удаляет основной локальный файл и все резервные копии
+     * (используется при выходе из аккаунта и удалении аккаунта).
+     */
+    @Synchronized
+    fun clear() {
+        runCatching { atomicFile.delete() }
+        runCatching { file.delete() }
+        runCatching { backupFile.delete() }
+        runCatching { File(file.path + ".bak").delete() }
+        runCatching { File(file.parentFile, "${backupFile.name}.tmp").delete() }
     }
 
     private fun parseSnapshotJson(rawJson: String): LocalGardenSnapshot {
@@ -351,6 +365,7 @@ class LocalGardenStorage(context: Context) {
         )
     }
 
+    @Synchronized
     fun save(snapshot: LocalGardenSnapshot) {
         val root = JSONObject()
         root.put("schemaVersion", 1)

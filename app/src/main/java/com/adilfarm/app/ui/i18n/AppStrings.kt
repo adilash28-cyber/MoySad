@@ -341,6 +341,7 @@ data class AppStrings(
     val notificationTitle: String,
     val notificationTomorrowPrefix: String,
     val notificationChannelName: String,
+    val notificationDeniedHint: String,
 
     // 11. Report & Export
     val tabFinance: String,
@@ -608,6 +609,7 @@ val ruStrings = AppStrings(
     notificationTitle = "Напоминание ADIL FARM",
     notificationTomorrowPrefix = "Завтра:",
     notificationChannelName = "Напоминания о планах",
+    notificationDeniedHint = "Уведомления отключены — напоминания не будут приходить.",
 
     tabFinance = "Финансы",
     tabByPlot = "По участкам",
@@ -863,6 +865,7 @@ val hyStrings = AppStrings(
     notificationTitle = "ADIL FARM․ Հիշեցում",
     notificationTomorrowPrefix = "Վաղը․",
     notificationChannelName = "Պլանների հիշեցումներ",
+    notificationDeniedHint = "Ծանուցումներն անջատված են․ հիշեցումները չեն գա։",
 
     tabFinance = "Ֆինանսներ",
     tabByPlot = "Ըստ հողամասերի",

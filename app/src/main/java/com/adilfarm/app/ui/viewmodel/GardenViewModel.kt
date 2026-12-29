@@ -25,6 +25,7 @@ import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
 import com.adilfarm.app.domain.model.WorkRecord
 import com.adilfarm.app.notifications.TaskReminderScheduler
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -118,6 +119,7 @@ data class GardenUiState(
         feedRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         vetRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         productRecords.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
+        diaryNotes.forEach { years.add(LocalDate.ofEpochDay(it.dateEpochDay).year) }
         return years.sortedDescending()
     }
 
@@ -235,6 +237,7 @@ class GardenViewModel(
                 feedRecords = snapshot.feedRecords,
                 vetRecords = snapshot.vetRecords,
                 productRecords = snapshot.productRecords,
+                diaryNotes = snapshot.diaryNotes,
                 selectedFieldId = snapshot.fields.firstOrNull()?.id,
                 isSignedIn = uid != null,
                 isGuestMode = guestActive,
@@ -357,7 +360,8 @@ class GardenViewModel(
                         remote.tasks.isNotEmpty() ||
                         remote.feedRecords.isNotEmpty() ||
                         remote.vetRecords.isNotEmpty() ||
-                        remote.productRecords.isNotEmpty()
+                        remote.productRecords.isNotEmpty() ||
+                        remote.diaryNotes.isNotEmpty()
                     if (hasRemoteData) {
                         updateAndPersist { current ->
                             current.copy(
@@ -389,6 +393,7 @@ class GardenViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            isCloudConnected = false,
                             errorMessage = "Ошибка загрузки из облака: ${err.message ?: "нет связи"}"
                         )
                     }
@@ -520,16 +525,15 @@ class GardenViewModel(
         authRepository.signOut()
         trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
         val trialState = computeTrialState()
-        updateAndPersist {
-            GardenUiState(
-                isSignedIn = false,
-                isGuestMode = false,
-                trialDaysLeft = trialState.first,
-                trialExpired = trialState.second,
-                userEmail = null,
-                isCloudConnected = false
-            )
-        }
+        localStorage.clear()
+        _uiState.value = GardenUiState(
+            isSignedIn = false,
+            isGuestMode = false,
+            trialDaysLeft = trialState.first,
+            trialExpired = trialState.second,
+            userEmail = null,
+            isCloudConnected = false
+        )
         onDone()
     }
 
@@ -551,9 +555,8 @@ class GardenViewModel(
             authRepository.deleteAccount()
                 .onSuccess {
                     _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
-                    updateAndPersist {
-                        GardenUiState(isSignedIn = false, userEmail = null, isCloudConnected = false)
-                    }
+                    localStorage.clear()
+                    _uiState.value = GardenUiState(isSignedIn = false, userEmail = null, isCloudConnected = false)
                     onDone()
                 }
                 .onFailure { err ->
@@ -573,29 +576,32 @@ class GardenViewModel(
     }
 
     private fun persistLocal(state: GardenUiState) {
-        localStorage.save(
-            LocalGardenSnapshot(
-                fields = state.fields,
-                irrigation = state.irrigationRecords,
-                works = state.workRecords,
-                treatments = state.treatmentRecords,
-                otherExpenses = state.otherExpenseRecords,
-                harvestSales = state.harvestRecords,
-                tasks = state.plannerTasks,
-                feedRecords = state.feedRecords,
-                vetRecords = state.vetRecords,
-                productRecords = state.productRecords,
-                diaryNotes = state.diaryNotes
-            )
+        val snapshot = LocalGardenSnapshot(
+            fields = state.fields,
+            irrigation = state.irrigationRecords,
+            works = state.workRecords,
+            treatments = state.treatmentRecords,
+            otherExpenses = state.otherExpenseRecords,
+            harvestSales = state.harvestRecords,
+            tasks = state.plannerTasks,
+            feedRecords = state.feedRecords,
+            vetRecords = state.vetRecords,
+            productRecords = state.productRecords,
+            diaryNotes = state.diaryNotes
         )
+        viewModelScope.launch(Dispatchers.IO) {
+            localStorage.save(snapshot)
+        }
     }
 
     private fun updateAndPersist(transform: (GardenUiState) -> GardenUiState) {
+        var nextState: GardenUiState? = null
         _uiState.update { current ->
             val next = transform(current)
-            persistLocal(next)
+            nextState = next
             next
         }
+        nextState?.let { persistLocal(it) }
     }
 
     // --- Поля ---
@@ -693,7 +699,17 @@ class GardenViewModel(
 
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.deleteFieldAndRecords(uid, fieldId) }
+            viewModelScope.launch {
+                gardenRepository.deleteFieldAndRecords(uid, fieldId)
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                isCloudConnected = false,
+                                errorMessage = "Не удалось удалить объект из облака: ${err.message ?: "нет связи"}"
+                            )
+                        }
+                    }
+            }
         }
     }
 
@@ -1018,6 +1034,14 @@ class GardenViewModel(
         if (uid != null && gardenRepository.isCloudAvailable && !_uiState.value.isGuestMode) {
             viewModelScope.launch {
                 gardenRepository.saveDiaryNote(uid, note)
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                isCloudConnected = false,
+                                errorMessage = "Заметка сохранена локально, но не отправлена в облако: ${err.message ?: "нет связи"}"
+                            )
+                        }
+                    }
             }
         }
     }
@@ -1030,6 +1054,14 @@ class GardenViewModel(
         if (uid != null && gardenRepository.isCloudAvailable && !_uiState.value.isGuestMode) {
             viewModelScope.launch {
                 gardenRepository.deleteDocument(uid, "diary_notes", noteId)
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                isCloudConnected = false,
+                                errorMessage = "Заметка удалена локально, но не удалена из облака: ${err.message ?: "нет связи"}"
+                            )
+                        }
+                    }
             }
         }
     }

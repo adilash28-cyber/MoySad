@@ -113,14 +113,13 @@ class GardenRepository {
 
     suspend fun saveField(uid: String, field: Field): Result<Field> = runCatching {
         val fieldsRef = userDoc(uid).collection("fields")
-        val docRef = if (field.id.isBlank()) {
+        val docRef = if (field.id.isBlank()) fieldsRef.document() else fieldsRef.document(field.id)
+        val isExisting = field.id.isNotBlank() && docRef.get().await().exists()
+        if (!isExisting) {
             val currentCount = fieldsRef.get().await().size()
             if (currentCount >= Field.MAX_FIELDS_LITE) {
                 error("В версии Lite можно создать максимум ${Field.MAX_FIELDS_LITE} участков.")
             }
-            fieldsRef.document()
-        } else {
-            fieldsRef.document(field.id)
         }
         val saved = field.copy(
             id = docRef.id,
