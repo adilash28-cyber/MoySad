@@ -1,5 +1,7 @@
 package com.adilfarm.app.ui.screens.field
 
+import android.widget.Toast
+
 import androidx.compose.ui.unit.sp
 import com.adilfarm.app.ui.i18n.S
 import androidx.compose.foundation.BorderStroke
@@ -106,7 +108,11 @@ fun PlannerScreen(
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-        onResult = { }
+        onResult = { granted ->
+            if (!granted) {
+                Toast.makeText(context, strings.notificationDeniedHint, Toast.LENGTH_LONG).show()
+            }
+        }
     )
 
     val sortedTasks = remember(tasks) {
