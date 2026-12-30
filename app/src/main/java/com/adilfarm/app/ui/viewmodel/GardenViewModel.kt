@@ -65,7 +65,7 @@ data class GardenUiState(
     val isCloudConnected: Boolean = false
 ) {
     val canCreateMoreFields: Boolean
-        get() = fields.size < Field.MAX_FIELDS_LITE
+        get() = true
 
     fun irrigationForField(fieldId: String): List<IrrigationRecord> =
         irrigationRecords.filter { it.fieldId == fieldId }.sortedByDescending { it.dateEpochDay }
@@ -777,13 +777,6 @@ class GardenViewModel(
             _uiState.update { it.copy(errorMessage = "Введите название участка.") }
             return
         }
-        if (!_uiState.value.canCreateMoreFields) {
-            _uiState.update {
-                it.copy(errorMessage = "В версии Lite можно создать максимум ${Field.MAX_FIELDS_LITE} участков.")
-            }
-            return
-        }
-
         val newField = Field(
             id = UUID.randomUUID().toString(),
             name = trimmedName,
