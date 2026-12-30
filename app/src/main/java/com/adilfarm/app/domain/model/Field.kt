@@ -30,7 +30,6 @@ data class Field(
         get() = resolvedFarmType == FarmType.CATTLE
 
     companion object {
-        const val MAX_FIELDS_LITE = 10
         const val CURRENT_SCHEMA_VERSION = 1
     }
 }
