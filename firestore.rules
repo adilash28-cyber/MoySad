@@ -1,13 +1,117 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Полная изоляция данных: каждый пользователь имеет доступ только к своим данным по UID.
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
 
-      match /{document=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
-      }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Блокировка любых клиентских записей сразу после старта удаления аккаунта,
+    // даже если конкретная коллекция ещё не успела удалиться сервером.
+    function isNotDeleting(userId) {
+      let lockPath = /databases/$(database)/documents/account_deletions/$(userId);
+      let hasLock = exists(lockPath);
+      let lockStatus = hasLock ? get(lockPath).data.status : '';
+      return !hasLock || !(lockStatus in ['DELETING', 'DELETED']);
+    }
+
+    function accessDoc(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)/meta/access);
+    }
+
+    // Активный доступ проверяется ТОЛЬКО по серверному документу users/{uid}/meta/access
+    // и только при отсутствии активной блокировки удаления аккаунта.
+    function isActiveAccess(userId) {
+      let existsDoc = exists(/databases/$(database)/documents/users/$(userId)/meta/access);
+      let data = existsDoc ? accessDoc(userId).data : {};
+      let isComplimentary = data.isComplimentary == true;
+      let statusActive = data.accessStatus == 'TRIAL_ACCOUNT' || data.accessStatus == 'PAID_ACTIVE';
+      let notExpired = data.accessEndsAt is timestamp && request.time < data.accessEndsAt;
+      return existsDoc
+        && isNotDeleting(userId)
+        && (isComplimentary || (statusActive && notExpired));
+    }
+
+    // Разрешённые пользовательские коллекции хозяйства (лимит в 10 участков снят).
+    function isWritableFarmCollection(collectionName) {
+      return collectionName in [
+        'fields',
+        'irrigation',
+        'works',
+        'treatments',
+        'other_expenses',
+        'sales',
+        'tasks',
+        'diary_notes',
+        'feed_records',
+        'vet_records',
+        'product_records',
+        'deleted_records'
+      ];
+    }
+
+    // Серверный документ прав доступа: клиент может только читать.
+    // Поле purchaseToken здесь НЕ хранится.
+    match /users/{userId}/meta/access {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    // Закрытое серверное хранилище биллинга внутри пользователя.
+    match /users/{userId}/private/{docId=**} {
+      allow read, write: if false;
+    }
+
+    // Данные хозяйства (включая участки): владелец может читать;
+    // запись разрешена только при активном доступе и отсутствии удаления аккаунта.
+    match /users/{userId}/{collectionName}/{docId} {
+      allow read: if isOwner(userId) && isWritableFarmCollection(collectionName);
+      allow create, update, delete: if isOwner(userId)
+        && isActiveAccess(userId)
+        && isWritableFarmCollection(collectionName);
+    }
+
+    // Корневой документ пользователя: чтение только владельцу, запись клиентом запрещена.
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    // Закрытые серверные коллекции (недоступны клиентам ни на чтение, ни на список, ни на запись).
+    match /trial_claims/{hmacHash} {
+      allow read, write, list: if false;
+    }
+
+    match /purchase_records/{tokenHash} {
+      allow read, write, list: if false;
+    }
+
+    match /purchase_sync_state/{tokenHash} {
+      allow read, write, list: if false;
+    }
+
+    match /account_deletions/{uid} {
+      allow read, write, list: if false;
+    }
+
+    match /rtdn_messages/{messageId} {
+      allow read, write, list: if false;
+    }
+
+    match /pending_rtdn_reconciliations/{tokenHash} {
+      allow read, write, list: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow read, write, list: if false;
+    }
+
+    match /rate_limits/{limitKey} {
+      allow read, write, list: if false;
     }
 
     // По умолчанию всё остальное запрещено.

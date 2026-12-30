@@ -1,0 +1,27 @@
+{
+  "name": "adil-farm-monetization-functions",
+  "version": "1.0.0",
+  "description": "Cloud Functions backend for ADIL FARM monetization (Spec v1.5 APPROVED)",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "serve": "npm run build && firebase emulators:start --only functions,firestore,auth",
+    "deploy": "firebase deploy --only functions,firestore:rules,firestore:indexes",
+    "test:logic": "node ../tests/access_logic.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.1",
+    "firebase-functions": "^6.1.1",
+    "google-auth-library": "^9.15.0",
+    "googleapis": "^144.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "@types/node": "^20.17.9"
+  },
+  "private": true
+}

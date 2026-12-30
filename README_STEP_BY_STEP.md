@@ -51,3 +51,10 @@ Android-приложение для учёта участков (садовод�
 - **Безопасная миграция `fields_index`**: добавлен флаг `initialized = true`. Документ без флага не считается готовым; `deleteFieldAndRecords()` и `deleteDocument("fields", ...)` вызывают `ensureFieldsIndexInitialized()` до `FieldValue.arrayRemove(...)`.
 - **Состояние ручной синхронизации (`isSyncing`)**: кнопка «Синхронизировать данные» остаётся заблокированной до завершения всей операции, включая отправку локальных изменений в облако (сброс в блоке `finally`).
 - **Удаление аккаунта**: убран `runCatching` при удалении `meta/fields_index` в `deleteAllUserData()` — при ошибке удаление аккаунта корректно останавливается.
+
+## Что изменено в v74 (упрощение: снят лимит в 10 участков)
+- **Лимит 10 участков удалён** (записи выше про `meta/fields_index` и лимит относятся только к историческим версиям `v73` / `v73.1`).
+- Удалены `MAX_FIELDS_LITE` (`Field.kt`), `FieldLimitsClient.kt`, `createField()` / `deleteField()` / `FIELD_CHILD_COLLECTIONS` (`functions/src/index.ts`), `MAX_FIELDS_LIMIT` / `reconcileFieldIndexIds` / `canCreateField` (`functions/src/helpers.ts`), `FIELD_CREATED` / `FIELD_DELETED` (`functions/src/types.ts`) и индекс `meta/fields_index`.
+- В `firestore.rules` оставлена единая проверка `isWritableFarmCollection()` с серверным контролем доступа `isActiveAccess()` и блокировкой удаления аккаунта `isNotDeleting()`.
+- Сохранение участков выполняется напрямую через Firestore (`saveField()`), удаление участка и дочерних записей — пакетами `WriteBatch` по 200 пар (`deleteFieldAndRecords()`, общий дневник `diary_notes` не затрагивается).
+- Весь серверный бэкенд монетизации `v2.4.5` сохранён без изменений.

@@ -1,0 +1,42 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "pending_rtdn_reconciliations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "lastCheckedAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "purchase_records",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "acknowledgementState", "order": "ASCENDING" },
+        { "fieldPath": "ownerDeleted", "order": "ASCENDING" },
+        { "fieldPath": "ackExhausted", "order": "ASCENDING" },
+        { "fieldPath": "ackNextRetryAt", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "pending_rtdn_reconciliations",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "rate_limits",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "audit_logs",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    }
+  ]
+}
