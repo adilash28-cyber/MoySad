@@ -12,7 +12,6 @@ import com.adilfarm.app.domain.model.OtherExpenseRecord
 import com.adilfarm.app.domain.model.PlannerTask
 import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
 import com.adilfarm.app.domain.model.WorkRecord
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
@@ -123,58 +122,33 @@ class GardenRepository {
         )
     }
 
-    private fun fieldsIndexDoc(uid: String) =
-        userDoc(uid).collection("meta").document("fields_index")
-
     private fun tombstoneDoc(uid: String, key: String) =
         userDoc(uid).collection("deleted_records").document(key.replace(":", "__"))
 
-    /**
-     * Однократная безопасная инициализация индекса объектов для существующих пользователей,
-     * чтобы переход с v72 на v73 не позволил создать лишние объекты сверх лимита Lite.
-     */
-    private suspend fun ensureFieldsIndexInitialized(uid: String) {
-        val db = firestore ?: error("Cloud Firestore не настроен.")
-        val metaRef = fieldsIndexDoc(uid)
-        val existingMeta = metaRef.get().await()
-        if (existingMeta.exists() && existingMeta.getBoolean("initialized") == true) return
-        val existingIds = userDoc(uid).collection("fields").get().await().documents.map { it.id }.distinct()
-        db.runTransaction { tx ->
-            val snap = tx.get(metaRef)
-            if (!snap.exists() || snap.getBoolean("initialized") != true) {
-                tx.set(metaRef, mapOf("ids" to existingIds, "initialized" to true))
-            }
-        }.await()
-    }
+    private val fieldChildCollections = listOf(
+        "irrigation",
+        "works",
+        "treatments",
+        "other_expenses",
+        "sales",
+        "tasks",
+        "feed_records",
+        "vet_records",
+        "product_records"
+    )
 
+    /**
+     * Сохранение участка напрямую через Firestore (лимит в 10 участков снят, работает онлайн и офлайн).
+     */
     suspend fun saveField(uid: String, field: Field): Result<Field> = runCatching {
-        val db = firestore ?: error("Cloud Firestore не настроен.")
-        ensureFieldsIndexInitialized(uid)
         val fieldsRef = userDoc(uid).collection("fields")
         val docRef = if (field.id.isBlank()) fieldsRef.document() else fieldsRef.document(field.id)
-        val metaRef = fieldsIndexDoc(uid)
         val saved = field.copy(
             id = docRef.id,
             updatedAt = System.currentTimeMillis(),
             schemaVersion = Field.CURRENT_SCHEMA_VERSION
         )
-        db.runTransaction { tx ->
-            val metaSnap = tx.get(metaRef)
-            val docSnap = tx.get(docRef)
-            val currentIds = (metaSnap.get("ids") as? List<*>)
-                ?.mapNotNull { it as? String }
-                ?.toMutableSet()
-                ?: mutableSetOf()
-            if (!docSnap.exists() && docRef.id !in currentIds && currentIds.size >= Field.MAX_FIELDS_LITE) {
-                throw IllegalStateException("В версии Lite можно создать максимум ${Field.MAX_FIELDS_LITE} участков.")
-            }
-            if (!metaSnap.exists() || metaSnap.getBoolean("initialized") != true) {
-                throw IllegalStateException("Индекс объектов ещё не инициализирован. Повторите попытку.")
-            }
-            currentIds.add(docRef.id)
-            tx.set(metaRef, mapOf("ids" to currentIds.toList(), "initialized" to true), SetOptions.merge())
-            tx.set(docRef, saved, SetOptions.merge())
-        }.await()
+        docRef.set(saved, SetOptions.merge()).await()
         saved
     }
 
@@ -185,35 +159,37 @@ class GardenRepository {
         ).await()
     }
 
-    suspend fun deleteFieldAndRecords(uid: String, fieldId: String, deletedAtMs: Long = System.currentTimeMillis()): Result<Unit> = runCatching {
+    /**
+     * Удаление участка и связанных дочерних записей пакетами WriteBatch
+     * (по 200 пар «документ + tombstone» = 400 операций, в рамках лимита Firestore 500).
+     * Общий дневник diary_notes не имеет fieldId и не затрагивается.
+     */
+    suspend fun deleteFieldAndRecords(
+        uid: String,
+        fieldId: String,
+        deletedAtMs: Long = System.currentTimeMillis()
+    ): Result<Unit> = runCatching {
         val db = firestore ?: error("Cloud Firestore не настроен.")
-        ensureFieldsIndexInitialized(uid)
-        val doc = userDoc(uid)
-        val pairs = mutableListOf<Triple<com.google.firebase.firestore.DocumentReference, com.google.firebase.firestore.DocumentReference, String>>()
+        val userRef = userDoc(uid)
+        val ops = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, String>>()
 
-        // Сначала собираем все связанные записи и их отметки удаления
-        listOf("irrigation", "works", "treatments", "other_expenses", "sales", "tasks", "feed_records", "vet_records", "product_records").forEach { col ->
-            val snap = doc.collection(col).whereEqualTo("fieldId", fieldId).get().await()
+        fieldChildCollections.forEach { col ->
+            val snap = userRef.collection(col)
+                .whereEqualTo("fieldId", fieldId)
+                .get()
+                .await()
             snap.documents.forEach { d ->
-                val key = "$col:${d.id}"
-                pairs.add(Triple(d.reference, tombstoneDoc(uid, key), key))
+                ops.add(d.reference to "$col:${d.id}")
             }
         }
-        // Сам объект тоже удаляется атомарно со своим tombstone
-        val fieldKey = "fields:$fieldId"
-        pairs.add(Triple(doc.collection("fields").document(fieldId), tombstoneDoc(uid, fieldKey), fieldKey))
+        ops.add(userRef.collection("fields").document(fieldId) to "fields:$fieldId")
 
-        // Firestore ограничивает WriteBatch 500 операциями; используем пакеты до 200 пар (400 операций + обновление индекса)
-        val metaRef = fieldsIndexDoc(uid)
-        val chunks = pairs.chunked(200)
-        chunks.forEachIndexed { idx, chunk ->
+        ops.chunked(200).forEach { chunk ->
             val batch = db.batch()
-            chunk.forEach { (docRef, tombRef, key) ->
+            chunk.forEach { (docRef, key) ->
+                val tombRef = tombstoneDoc(uid, key)
                 batch.set(tombRef, mapOf("key" to key, "deletedAt" to deletedAtMs), SetOptions.merge())
                 batch.delete(docRef)
-            }
-            if (idx == chunks.lastIndex) {
-                batch.set(metaRef, mapOf("ids" to FieldValue.arrayRemove(fieldId), "initialized" to true), SetOptions.merge())
             }
             batch.commit().await()
         }
@@ -265,6 +241,11 @@ class GardenRepository {
         docId: String,
         deletedAtMs: Long = System.currentTimeMillis()
     ): Result<Unit> = runCatching {
+        if (collection == "fields") {
+            // Единый путь удаления участка: очищаем дочерние записи и сам участок пакетом WriteBatch
+            deleteFieldAndRecords(uid, docId, deletedAtMs).getOrThrow()
+            return@runCatching
+        }
         val db = firestore ?: error("Cloud Firestore не настроен.")
         val docRef = userDoc(uid).collection(collection).document(docId)
         val key = "$collection:$docId"
@@ -272,10 +253,6 @@ class GardenRepository {
         val batch = db.batch()
         batch.set(tombRef, mapOf("key" to key, "deletedAt" to deletedAtMs), SetOptions.merge())
         batch.delete(docRef)
-        if (collection == "fields") {
-            ensureFieldsIndexInitialized(uid)
-            batch.set(fieldsIndexDoc(uid), mapOf("ids" to FieldValue.arrayRemove(docId), "initialized" to true), SetOptions.merge())
-        }
         batch.commit().await()
     }
 
@@ -285,7 +262,6 @@ class GardenRepository {
             val snap = doc.collection(col).get().await()
             snap.documents.forEach { d -> d.reference.delete().await() }
         }
-        fieldsIndexDoc(uid).delete().await()
         doc.delete().await()
     }
 }
