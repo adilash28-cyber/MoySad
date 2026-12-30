@@ -103,6 +103,9 @@ fun MoySadNavGraph(
                 onOpenLogin = {
                     navController.navigate(Routes.LOGIN)
                 },
+                onSyncNow = {
+                    viewModel.syncFromCloud()
+                },
                 onSignOut = {
                     viewModel.signOut {
                         navController.navigate(Routes.LOGIN) {

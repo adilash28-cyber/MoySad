@@ -928,25 +928,29 @@ object ReportExporter {
             )
         )
         val firstRow = rows.size + 1
-        data.treatments.forEachIndexed { i, r ->
-            val alt = i % 2 == 1
-            val txtS = if (alt) 3 else 0
-            val numS = if (alt) 6 else 5
+        var rowIdx = 0
+        data.treatments.forEach { r ->
             val typeLabel = if (r.type == TreatmentFertilizerType.FERTILIZER.name) data.t.typeFertilizer else data.t.typeProtection
-            val unitLabel = if (r.unit == MeasurementUnit.KILOGRAMS.name) data.t.unitKg else data.t.unitL
-            rows.add(
-                listOf(
-                    XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
-                    XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
-                    XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
-                    XCell.Str(typeLabel, txtS),
-                    XCell.Str(r.productName, txtS),
-                    XCell.Num(r.quantity, numS),
-                    XCell.Str(unitLabel, txtS),
-                    XCell.Num(r.cost, if (alt) 10 else 9),
-                    XCell.Str(r.note, txtS)
+            r.effectiveItems().forEach { item ->
+                val alt = rowIdx % 2 == 1
+                rowIdx++
+                val txtS = if (alt) 3 else 0
+                val numS = if (alt) 6 else 5
+                val unitLabel = if (item.unit == MeasurementUnit.KILOGRAMS.name) data.t.unitKg else data.t.unitL
+                rows.add(
+                    listOf(
+                        XCell.Str(formatEpochDay(r.dateEpochDay), txtS),
+                        XCell.Str(monthLabel(r.dateEpochDay, data.t), txtS),
+                        XCell.Str(data.fieldNames[r.fieldId] ?: "", txtS),
+                        XCell.Str(typeLabel, txtS),
+                        XCell.Str(item.productName, txtS),
+                        XCell.Num(item.quantity, numS),
+                        XCell.Str(unitLabel, txtS),
+                        XCell.Num(item.cost, if (alt) 10 else 9),
+                        XCell.Str(r.note, txtS)
+                    )
                 )
-            )
+            }
         }
         val lastRow = rows.size
         rows.add(
@@ -1464,18 +1468,71 @@ object ReportExporter {
                 }
             }
 
+            fun wrapCellText(text: String, maxWidth: Float, paint: Paint): List<String> {
+                val safeWidth = maxWidth.coerceAtLeast(16f)
+                val result = mutableListOf<String>()
+                text.split("\n").forEach { paragraph ->
+                    if (paragraph.isBlank()) {
+                        result.add("")
+                        return@forEach
+                    }
+                    val words = paragraph.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    var line = ""
+                    for (word in words) {
+                        val candidate = if (line.isEmpty()) word else "$line $word"
+                        if (paint.measureText(candidate) <= safeWidth) {
+                            line = candidate
+                        } else {
+                            if (line.isNotEmpty()) {
+                                result.add(line)
+                                line = ""
+                            }
+                            if (paint.measureText(word) <= safeWidth) {
+                                line = word
+                            } else {
+                                var chunk = ""
+                                for (ch in word) {
+                                    val test = chunk + ch
+                                    if (chunk.isNotEmpty() && paint.measureText(test) > safeWidth) {
+                                        result.add(chunk)
+                                        chunk = ch.toString()
+                                    } else {
+                                        chunk = test
+                                    }
+                                }
+                                line = chunk
+                            }
+                        }
+                    }
+                    if (line.isNotEmpty()) result.add(line)
+                }
+                return if (result.isEmpty()) listOf("") else result
+            }
+
             fun drawRow(cols: List<Pair<String, Float>>, bg: Paint?, paint: Paint, rowH: Float = 18f, lastColPaint: Paint? = null) {
-                newPageIfNeeded(rowH + 4f)
-                bg?.let { canvas.drawRect(margin, y, margin + contentWidth, y + rowH, it) }
-                var x = margin + 6f
-                cols.forEachIndexed { idx, (txt, w) ->
-                    val maxChars = (w / 5.1f).toInt().coerceAtLeast(4)
-                    val shown = if (txt.length > maxChars) txt.take(maxChars - 1) + "…" else txt
+                val lineHeight = 11.5f
+                val wrappedCols = cols.mapIndexed { idx, (txt, w) ->
                     val p = if (lastColPaint != null && idx == cols.lastIndex) lastColPaint else paint
-                    canvas.drawText(shown, x, y + rowH - 5.5f, p)
+                    Triple(wrapCellText(txt, w - 8f, p), w, p)
+                }
+                val maxLines = wrappedCols.maxOfOrNull { it.first.size } ?: 1
+                val actualRowH = if (maxLines <= 1) rowH else (maxLines * lineHeight + 7f).coerceAtLeast(rowH)
+                newPageIfNeeded(actualRowH + 4f)
+                bg?.let { canvas.drawRect(margin, y, margin + contentWidth, y + actualRowH, it) }
+                var x = margin + 6f
+                wrappedCols.forEach { (lines, w, p) ->
+                    if (lines.size == 1) {
+                        canvas.drawText(lines[0], x, y + actualRowH - 5.5f, p)
+                    } else {
+                        var lineY = y + 12f
+                        lines.forEach { line ->
+                            canvas.drawText(line, x, lineY, p)
+                            lineY += lineHeight
+                        }
+                    }
                     x += w
                 }
-                y += rowH
+                y += actualRowH
             }
 
             // Header
@@ -1592,19 +1649,24 @@ object ReportExporter {
                     listOf(data.t.date to contentWidth * 0.16f, data.t.type to contentWidth * 0.16f, data.t.name to contentWidth * 0.34f, data.t.qty to contentWidth * 0.15f, data.t.amount to contentWidth * 0.19f),
                     fillHeader, headerTextPaint
                 )
-                data.treatments.forEachIndexed { i, r ->
+                var pdfTreatIdx = 0
+                data.treatments.forEach { r ->
                     val tLabel = if (r.type == TreatmentFertilizerType.FERTILIZER.name) data.t.typeFertilizer else data.t.typeProtection
-                    val uLabel = if (r.unit == MeasurementUnit.KILOGRAMS.name) data.t.unitKg else data.t.unitL
-                    drawRow(
-                        listOf(
-                            formatEpochDay(r.dateEpochDay) to contentWidth * 0.16f,
-                            tLabel to contentWidth * 0.16f,
-                            r.productName to contentWidth * 0.34f,
-                            "${formatNum(r.quantity)} $uLabel" to contentWidth * 0.15f,
-                            formatNum(r.cost) to contentWidth * 0.19f
-                        ),
-                        if (i % 2 == 1) fillAlt else null, textPaint, lastColPaint = redPaint
-                    )
+                    r.effectiveItems().forEach { item ->
+                        val uLabel = if (item.unit == MeasurementUnit.KILOGRAMS.name) data.t.unitKg else data.t.unitL
+                        val alt = pdfTreatIdx % 2 == 1
+                        pdfTreatIdx++
+                        drawRow(
+                            listOf(
+                                formatEpochDay(r.dateEpochDay) to contentWidth * 0.16f,
+                                tLabel to contentWidth * 0.16f,
+                                item.productName to contentWidth * 0.34f,
+                                "${formatNum(item.quantity)} $uLabel" to contentWidth * 0.15f,
+                                formatNum(item.cost) to contentWidth * 0.19f
+                            ),
+                            if (alt) fillAlt else null, textPaint, lastColPaint = redPaint
+                        )
+                    }
                 }
                 y += 14f
             }

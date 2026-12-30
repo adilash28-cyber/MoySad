@@ -5,7 +5,6 @@ package com.adilfarm.app.domain.model
  */
 
 object SectionLimits {
-    const val MAX_RECORDS_PER_FIELD_LITE = 50
     const val CURRENT_SCHEMA_VERSION = 1
 }
 

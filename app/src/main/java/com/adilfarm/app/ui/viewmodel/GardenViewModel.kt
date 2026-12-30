@@ -31,9 +31,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 data class GardenUiState(
     val fields: List<Field> = emptyList(),
@@ -47,8 +50,10 @@ data class GardenUiState(
     val vetRecords: List<VetRecord> = emptyList(),
     val productRecords: List<ProductRecord> = emptyList(),
     val diaryNotes: List<DiaryNote> = emptyList(),
+    val deletedRecords: Map<String, Long> = emptyMap(),
     val selectedFieldId: String? = null,
     val isLoading: Boolean = false,
+    val isSyncing: Boolean = false,
     val isAuthLoading: Boolean = false,
     val authError: String? = null,
     val isSignedIn: Boolean = false,
@@ -210,6 +215,9 @@ class GardenViewModel(
 ) : AndroidViewModel(application) {
 
     private val localStorage = LocalGardenStorage(application.applicationContext)
+    private val storageMutex = Mutex()
+    private val cloudMutex = Mutex()
+    private val snapshotGeneration = AtomicLong(0L)
     private val authRepository = AuthRepository()
     private val gardenRepository = GardenRepository()
     private val trialPrefs = application.applicationContext.getSharedPreferences(
@@ -238,6 +246,7 @@ class GardenViewModel(
                 vetRecords = snapshot.vetRecords,
                 productRecords = snapshot.productRecords,
                 diaryNotes = snapshot.diaryNotes,
+                deletedRecords = snapshot.deletedRecords,
                 selectedFieldId = snapshot.fields.firstOrNull()?.id,
                 isSignedIn = uid != null,
                 isGuestMode = guestActive,
@@ -345,48 +354,135 @@ class GardenViewModel(
         }
     }
 
+    private fun tombstoneKey(collection: String, id: String): String = "$collection:$id"
+
+    private fun <T> mergeCollectionWithTombstones(
+        collection: String,
+        local: List<T>,
+        remote: List<T>,
+        tombstones: Map<String, Long>,
+        idOf: (T) -> String,
+        updatedAtOf: (T) -> Long
+    ): Pair<List<T>, List<T>> {
+        val remoteById = remote.associateBy(idOf)
+        val merged = LinkedHashMap<String, T>()
+        local.forEach { merged[idOf(it)] = it }
+        remote.forEach { item ->
+            val id = idOf(item)
+            val existing = merged[id]
+            if (existing == null || updatedAtOf(item) >= updatedAtOf(existing)) {
+                merged[id] = item
+            }
+        }
+        val alive = merged.values.filter { item ->
+            val deletedAt = tombstones[tombstoneKey(collection, idOf(item))] ?: 0L
+            deletedAt < updatedAtOf(item)
+        }
+        val toPush = alive.filter { item ->
+            val remoteItem = remoteById[idOf(item)]
+            remoteItem == null || updatedAtOf(item) > updatedAtOf(remoteItem)
+        }
+        return alive to toPush
+    }
+
     fun syncFromCloud(uid: String? = authRepository.currentUserId) {
-        if (uid == null || !gardenRepository.isCloudAvailable) return
+        if (uid == null || !gardenRepository.isCloudAvailable || _uiState.value.isSyncing) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+            _uiState.update { it.copy(isLoading = true, isSyncing = true) }
+            try {
             gardenRepository.loadAllUserData(uid)
                 .onSuccess { remote ->
-                    val hasRemoteData = remote.fields.isNotEmpty() ||
-                        remote.irrigation.isNotEmpty() ||
-                        remote.works.isNotEmpty() ||
-                        remote.treatments.isNotEmpty() ||
-                        remote.otherExpenses.isNotEmpty() ||
-                        remote.harvestSales.isNotEmpty() ||
-                        remote.tasks.isNotEmpty() ||
-                        remote.feedRecords.isNotEmpty() ||
-                        remote.vetRecords.isNotEmpty() ||
-                        remote.productRecords.isNotEmpty() ||
-                        remote.diaryNotes.isNotEmpty()
-                    if (hasRemoteData) {
-                        updateAndPersist { current ->
-                            current.copy(
-                                fields = remote.fields,
-                                irrigationRecords = remote.irrigation,
-                                workRecords = remote.works,
-                                treatmentRecords = remote.treatments,
-                                otherExpenseRecords = remote.otherExpenses,
-                                harvestRecords = remote.harvestSales,
-                                plannerTasks = remote.tasks,
-                                feedRecords = remote.feedRecords,
-                                vetRecords = remote.vetRecords,
-                                productRecords = remote.productRecords,
-                                diaryNotes = remote.diaryNotes,
-                                selectedFieldId = remote.fields.firstOrNull()?.id,
-                                isLoading = false,
-                                isCloudConnected = true
-                            )
+                    val currentSnapshot = _uiState.value
+                    val mergedTombstones = LinkedHashMap<String, Long>()
+                    currentSnapshot.deletedRecords.forEach { (k, ts) -> mergedTombstones[k] = ts }
+                    remote.deletedRecords.forEach { (k, ts) ->
+                        val prev = mergedTombstones[k] ?: 0L
+                        if (ts > prev) mergedTombstones[k] = ts
+                    }
+
+                    val (mergedFields, pushFields) = mergeCollectionWithTombstones("fields", currentSnapshot.fields, remote.fields, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedIrr, pushIrr) = mergeCollectionWithTombstones("irrigation", currentSnapshot.irrigationRecords, remote.irrigation, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedWorks, pushWorks) = mergeCollectionWithTombstones("works", currentSnapshot.workRecords, remote.works, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedTreats, pushTreats) = mergeCollectionWithTombstones("treatments", currentSnapshot.treatmentRecords, remote.treatments, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedOthers, pushOthers) = mergeCollectionWithTombstones("other_expenses", currentSnapshot.otherExpenseRecords, remote.otherExpenses, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedHarvest, pushHarvest) = mergeCollectionWithTombstones("sales", currentSnapshot.harvestRecords, remote.harvestSales, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedTasks, pushTasks) = mergeCollectionWithTombstones("tasks", currentSnapshot.plannerTasks, remote.tasks, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedFeed, pushFeed) = mergeCollectionWithTombstones("feed_records", currentSnapshot.feedRecords, remote.feedRecords, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedVet, pushVet) = mergeCollectionWithTombstones("vet_records", currentSnapshot.vetRecords, remote.vetRecords, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedProducts, pushProducts) = mergeCollectionWithTombstones("product_records", currentSnapshot.productRecords, remote.productRecords, mergedTombstones, { it.id }, { it.updatedAt })
+                    val (mergedDiary, pushDiary) = mergeCollectionWithTombstones("diary_notes", currentSnapshot.diaryNotes, remote.diaryNotes, mergedTombstones, { it.id }, { it.updatedAt })
+
+                    val tombstonesToPush = mergedTombstones.filter { (key, ts) ->
+                        val remoteTs = remote.deletedRecords[key] ?: 0L
+                        ts > remoteTs
+                    }
+
+                    // 1) Применяем объединённое состояние локально сразу
+                    updateAndPersist { current ->
+                        current.copy(
+                            fields = mergedFields,
+                            irrigationRecords = mergedIrr,
+                            workRecords = mergedWorks,
+                            treatmentRecords = mergedTreats,
+                            otherExpenseRecords = mergedOthers,
+                            harvestRecords = mergedHarvest,
+                            plannerTasks = mergedTasks,
+                            feedRecords = mergedFeed,
+                            vetRecords = mergedVet,
+                            productRecords = mergedProducts,
+                            diaryNotes = mergedDiary,
+                            deletedRecords = mergedTombstones,
+                            selectedFieldId = current.selectedFieldId
+                                ?.takeIf { id -> mergedFields.any { it.id == id } }
+                                ?: mergedFields.firstOrNull()?.id,
+                            isLoading = false
+                        )
+                    }
+
+                    // Отменяем напоминания для удалённых задач и планируем для актуальных
+                    val aliveTaskIds = mergedTasks.map { it.id }.toSet()
+                    currentSnapshot.plannerTasks.filterNot { it.id in aliveTaskIds }.forEach {
+                        TaskReminderScheduler.cancel(getApplication(), it.id)
+                    }
+                    mergedTasks.forEach { task ->
+                        val plotName = mergedFields.firstOrNull { it.id == task.fieldId }?.name
+                        TaskReminderScheduler.schedule(getApplication(), task, plotName)
+                    }
+
+                    // 2) Двусторонняя отправка: досылаем в облако локально удалённые (tombstones) и новые/более свежие записи
+                    var pushFailed = 0
+                    cloudMutex.withLock {
+                        tombstonesToPush.forEach { (key, ts) ->
+                            val sep = key.indexOf(':')
+                            if (sep > 0) {
+                                val col = key.substring(0, sep)
+                                val id = key.substring(sep + 1)
+                                gardenRepository.deleteDocument(uid, col, id, ts)
+                                    .onFailure { pushFailed++ }
+                            }
                         }
-                        remote.tasks.forEach { task ->
-                            val plotName = remote.fields.firstOrNull { it.id == task.fieldId }?.name
-                            TaskReminderScheduler.schedule(getApplication(), task, plotName)
-                        }
-                    } else {
-                        _uiState.update { it.copy(isLoading = false, isCloudConnected = true) }
+                        pushFields.forEach { gardenRepository.saveField(uid, it).onFailure { pushFailed++ } }
+                        pushIrr.forEach { gardenRepository.saveIrrigation(uid, it).onFailure { pushFailed++ } }
+                        pushWorks.forEach { gardenRepository.saveWork(uid, it).onFailure { pushFailed++ } }
+                        pushTreats.forEach { gardenRepository.saveTreatment(uid, it).onFailure { pushFailed++ } }
+                        pushOthers.forEach { gardenRepository.saveOtherExpense(uid, it).onFailure { pushFailed++ } }
+                        pushHarvest.forEach { gardenRepository.saveHarvestSale(uid, it).onFailure { pushFailed++ } }
+                        pushTasks.forEach { gardenRepository.saveTask(uid, it).onFailure { pushFailed++ } }
+                        pushFeed.forEach { gardenRepository.saveFeed(uid, it).onFailure { pushFailed++ } }
+                        pushVet.forEach { gardenRepository.saveVet(uid, it).onFailure { pushFailed++ } }
+                        pushProducts.forEach { gardenRepository.saveProduct(uid, it).onFailure { pushFailed++ } }
+                        pushDiary.forEach { gardenRepository.saveDiaryNote(uid, it).onFailure { pushFailed++ } }
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            isCloudConnected = pushFailed == 0,
+                            errorMessage = if (pushFailed > 0) {
+                                "Часть локальных изменений ($pushFailed) не отправлена в облако. Они останутся на телефоне и отправятся при следующей синхронизации."
+                            } else {
+                                it.errorMessage
+                            }
+                        )
                     }
                 }
                 .onFailure { err ->
@@ -398,13 +494,51 @@ class GardenViewModel(
                         )
                     }
                 }
+            } finally {
+                _uiState.update { it.copy(isLoading = false, isSyncing = false) }
+            }
+        }
+    }
+
+    private fun <T> mergeByUpdatedAt(
+        local: List<T>,
+        remote: List<T>,
+        idOf: (T) -> String,
+        updatedAtOf: (T) -> Long
+    ): List<T> {
+        val merged = LinkedHashMap<String, T>()
+        local.forEach { merged[idOf(it)] = it }
+        remote.forEach { item ->
+            val id = idOf(item)
+            val existing = merged[id]
+            if (existing == null || updatedAtOf(item) >= updatedAtOf(existing)) {
+                merged[id] = item
+            }
+        }
+        return merged.values.toList()
+    }
+
+    private fun launchCloudWrite(errorLabel: String, action: suspend () -> Result<*>) {
+        if (!gardenRepository.isCloudAvailable) return
+        viewModelScope.launch {
+            cloudMutex.withLock {
+                action().onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isCloudConnected = false,
+                            errorMessage = "$errorLabel: ${err.message ?: "нет связи"}"
+                        )
+                    }
+                }
+            }
         }
     }
 
     private fun hasAnyData(s: LocalGardenSnapshot): Boolean =
         s.fields.isNotEmpty() || s.irrigation.isNotEmpty() || s.works.isNotEmpty() ||
             s.treatments.isNotEmpty() || s.otherExpenses.isNotEmpty() ||
-            s.harvestSales.isNotEmpty() || s.tasks.isNotEmpty() || s.feedRecords.isNotEmpty() || s.vetRecords.isNotEmpty() || s.productRecords.isNotEmpty()
+            s.harvestSales.isNotEmpty() || s.tasks.isNotEmpty() || s.feedRecords.isNotEmpty() ||
+            s.vetRecords.isNotEmpty() || s.productRecords.isNotEmpty() || s.diaryNotes.isNotEmpty()
 
     private fun mergeAndSyncGuestData(uid: String, local: LocalGardenSnapshot) {
         if (!gardenRepository.isCloudAvailable) return
@@ -455,16 +589,18 @@ class GardenViewModel(
                         stats.add("$label: перенесено $ok, ошибок $fail")
                     }
 
-                    syncCollection("Объекты", localOnlyFields) { gardenRepository.saveField(uid, it) }
-                    syncCollection("Полив", localOnlyIrr) { gardenRepository.saveIrrigation(uid, it) }
-                    syncCollection("Работы", localOnlyWorks) { gardenRepository.saveWork(uid, it) }
-                    syncCollection("Защита и удобрения", localOnlyTreats) { gardenRepository.saveTreatment(uid, it) }
-                    syncCollection("Прочие расходы", localOnlyOthers) { gardenRepository.saveOtherExpense(uid, it) }
-                    syncCollection("Урожай", localOnlyHarvest) { gardenRepository.saveHarvestSale(uid, it) }
-                    syncCollection("Планы", localOnlyTasks) { gardenRepository.saveTask(uid, it) }
-                    syncCollection("Корма", localOnlyFeed) { gardenRepository.saveFeed(uid, it) }
-                    syncCollection("Ветеринария", localOnlyVet) { gardenRepository.saveVet(uid, it) }
-                    syncCollection("Продукция", localOnlyProducts) { gardenRepository.saveProduct(uid, it) }
+                    cloudMutex.withLock {
+                        syncCollection("Объекты", localOnlyFields) { gardenRepository.saveField(uid, it) }
+                        syncCollection("Полив", localOnlyIrr) { gardenRepository.saveIrrigation(uid, it) }
+                        syncCollection("Работы", localOnlyWorks) { gardenRepository.saveWork(uid, it) }
+                        syncCollection("Защита и удобрения", localOnlyTreats) { gardenRepository.saveTreatment(uid, it) }
+                        syncCollection("Прочие расходы", localOnlyOthers) { gardenRepository.saveOtherExpense(uid, it) }
+                        syncCollection("Урожай", localOnlyHarvest) { gardenRepository.saveHarvestSale(uid, it) }
+                        syncCollection("Планы", localOnlyTasks) { gardenRepository.saveTask(uid, it) }
+                        syncCollection("Корма", localOnlyFeed) { gardenRepository.saveFeed(uid, it) }
+                        syncCollection("Ветеринария", localOnlyVet) { gardenRepository.saveVet(uid, it) }
+                        syncCollection("Продукция", localOnlyProducts) { gardenRepository.saveProduct(uid, it) }
+                    }
 
                     val mergedFields = remote.fields + localOnlyFields
                     val mergedIrr = remote.irrigation + localOnlyIrr
@@ -525,7 +661,7 @@ class GardenViewModel(
         authRepository.signOut()
         trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
         val trialState = computeTrialState()
-        localStorage.clear()
+        snapshotGeneration.incrementAndGet()
         _uiState.value = GardenUiState(
             isSignedIn = false,
             isGuestMode = false,
@@ -534,14 +670,26 @@ class GardenViewModel(
             userEmail = null,
             isCloudConnected = false
         )
-        onDone()
+        viewModelScope.launch(Dispatchers.IO) {
+            val clearResult = storageMutex.withLock {
+                localStorage.clear()
+            }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                clearResult.onFailure { err ->
+                    _uiState.update {
+                        it.copy(errorMessage = err.message ?: "Не удалось полностью очистить локальные файлы.")
+                    }
+                }
+                onDone()
+            }
+        }
     }
 
     fun deleteAccount(onDone: () -> Unit) {
         val uid = authRepository.currentUserId ?: return
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
-            val dataDeleteResult = gardenRepository.deleteAllUserData(uid)
+            val dataDeleteResult = cloudMutex.withLock { gardenRepository.deleteAllUserData(uid) }
             if (dataDeleteResult.isFailure) {
                 val err = dataDeleteResult.exceptionOrNull()
                 _uiState.update {
@@ -555,8 +703,16 @@ class GardenViewModel(
             authRepository.deleteAccount()
                 .onSuccess {
                     _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
-                    localStorage.clear()
-                    _uiState.value = GardenUiState(isSignedIn = false, userEmail = null, isCloudConnected = false)
+                    snapshotGeneration.incrementAndGet()
+                    val clearResult = storageMutex.withLock {
+                        localStorage.clear()
+                    }
+                    _uiState.value = GardenUiState(
+                        isSignedIn = false,
+                        userEmail = null,
+                        isCloudConnected = false,
+                        errorMessage = clearResult.exceptionOrNull()?.message
+                    )
                     onDone()
                 }
                 .onFailure { err ->
@@ -587,10 +743,20 @@ class GardenViewModel(
             feedRecords = state.feedRecords,
             vetRecords = state.vetRecords,
             productRecords = state.productRecords,
-            diaryNotes = state.diaryNotes
+            diaryNotes = state.diaryNotes,
+            deletedRecords = state.deletedRecords
         )
+        val generation = snapshotGeneration.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
-            localStorage.save(snapshot)
+            storageMutex.withLock {
+                if (generation < snapshotGeneration.get()) return@withLock
+                runCatching { localStorage.save(snapshot) }
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(errorMessage = "Не удалось сохранить данные на телефон: ${err.message ?: "ошибка памяти"}")
+                        }
+                    }
+            }
         }
     }
 
@@ -635,7 +801,7 @@ class GardenViewModel(
 
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.saveField(uid, newField) }
+            launchCloudWrite("Объект сохранён локально, но не отправлен в облако") { gardenRepository.saveField(uid, newField) }
         }
     }
 
@@ -668,15 +834,27 @@ class GardenViewModel(
         val uid = authRepository.currentUserId
         val target = updatedField
         if (uid != null && target != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.saveField(uid, target) }
+            launchCloudWrite("Изменения объекта сохранены локально, но не отправлены в облако") { gardenRepository.saveField(uid, target) }
         }
     }
 
     fun deleteField(fieldId: String) {
+        val now = System.currentTimeMillis()
         _uiState.value.plannerTasks.filter { it.fieldId == fieldId }.forEach {
             TaskReminderScheduler.cancel(getApplication(), it.id)
         }
         updateAndPersist { state ->
+            val newTombstones = state.deletedRecords.toMutableMap()
+            newTombstones[tombstoneKey("fields", fieldId)] = now
+            state.irrigationRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("irrigation", it.id)] = now }
+            state.workRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("works", it.id)] = now }
+            state.treatmentRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("treatments", it.id)] = now }
+            state.otherExpenseRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("other_expenses", it.id)] = now }
+            state.harvestRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("sales", it.id)] = now }
+            state.plannerTasks.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("tasks", it.id)] = now }
+            state.feedRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("feed_records", it.id)] = now }
+            state.vetRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("vet_records", it.id)] = now }
+            state.productRecords.filter { it.fieldId == fieldId }.forEach { newTombstones[tombstoneKey("product_records", it.id)] = now }
             val updatedFields = state.fields.filterNot { it.id == fieldId }
             state.copy(
                 fields = updatedFields,
@@ -689,6 +867,7 @@ class GardenViewModel(
                 feedRecords = state.feedRecords.filterNot { it.fieldId == fieldId },
                 vetRecords = state.vetRecords.filterNot { it.fieldId == fieldId },
                 productRecords = state.productRecords.filterNot { it.fieldId == fieldId },
+                deletedRecords = newTombstones,
                 selectedFieldId = if (state.selectedFieldId == fieldId) {
                     updatedFields.firstOrNull()?.id
                 } else {
@@ -699,16 +878,8 @@ class GardenViewModel(
 
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch {
-                gardenRepository.deleteFieldAndRecords(uid, fieldId)
-                    .onFailure { err ->
-                        _uiState.update {
-                            it.copy(
-                                isCloudConnected = false,
-                                errorMessage = "Не удалось удалить объект из облака: ${err.message ?: "нет связи"}"
-                            )
-                        }
-                    }
+            launchCloudWrite("Объект удалён локально, но не удалён из облака") {
+                gardenRepository.deleteFieldAndRecords(uid, fieldId, now)
             }
         }
     }
@@ -729,16 +900,20 @@ class GardenViewModel(
             state.copy(irrigationRecords = list, errorMessage = null)
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveIrrigation(uid, saved) }
+            launchCloudWrite("Полив сохранён локально, но не отправлен в облако") { gardenRepository.saveIrrigation(uid, saved) }
         }
     }
 
     fun deleteIrrigation(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(irrigationRecords = state.irrigationRecords.filterNot { it.id == id })
+            state.copy(
+                irrigationRecords = state.irrigationRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("irrigation", id) to now)
+            )
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "irrigation", id) }
+            launchCloudWrite("Запись полива удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "irrigation", id, now) }
         }
     }
 
@@ -758,16 +933,20 @@ class GardenViewModel(
             state.copy(workRecords = list, errorMessage = null)
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveWork(uid, saved) }
+            launchCloudWrite("Работа сохранена локально, но не отправлена в облако") { gardenRepository.saveWork(uid, saved) }
         }
     }
 
     fun deleteWork(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(workRecords = state.workRecords.filterNot { it.id == id })
+            state.copy(
+                workRecords = state.workRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("works", id) to now)
+            )
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "works", id) }
+            launchCloudWrite("Запись работы удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "works", id, now) }
         }
     }
 
@@ -787,16 +966,20 @@ class GardenViewModel(
             state.copy(treatmentRecords = list, errorMessage = null)
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveTreatment(uid, saved) }
+            launchCloudWrite("Обработка сохранена локально, но не отправлена в облако") { gardenRepository.saveTreatment(uid, saved) }
         }
     }
 
     fun deleteTreatment(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(treatmentRecords = state.treatmentRecords.filterNot { it.id == id })
+            state.copy(
+                treatmentRecords = state.treatmentRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("treatments", id) to now)
+            )
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "treatments", id) }
+            launchCloudWrite("Запись обработки удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "treatments", id, now) }
         }
     }
 
@@ -816,16 +999,20 @@ class GardenViewModel(
             state.copy(otherExpenseRecords = list, errorMessage = null)
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveOtherExpense(uid, saved) }
+            launchCloudWrite("Расход сохранён локально, но не отправлен в облако") { gardenRepository.saveOtherExpense(uid, saved) }
         }
     }
 
     fun deleteOtherExpense(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(otherExpenseRecords = state.otherExpenseRecords.filterNot { it.id == id })
+            state.copy(
+                otherExpenseRecords = state.otherExpenseRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("other_expenses", id) to now)
+            )
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "other_expenses", id) }
+            launchCloudWrite("Запись расхода удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "other_expenses", id, now) }
         }
     }
 
@@ -845,16 +1032,20 @@ class GardenViewModel(
             state.copy(harvestRecords = list, errorMessage = null)
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveHarvestSale(uid, saved) }
+            launchCloudWrite("Урожай сохранён локально, но не отправлен в облако") { gardenRepository.saveHarvestSale(uid, saved) }
         }
     }
 
     fun deleteHarvest(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(harvestRecords = state.harvestRecords.filterNot { it.id == id })
+            state.copy(
+                harvestRecords = state.harvestRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("sales", id) to now)
+            )
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "sales", id) }
+            launchCloudWrite("Запись урожая удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "sales", id, now) }
         }
     }
 
@@ -878,7 +1069,7 @@ class GardenViewModel(
         }
         TaskReminderScheduler.schedule(getApplication(), saved, plotName)
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveTask(uid, saved) }
+            launchCloudWrite("План сохранён локально, но не отправлен в облако") { gardenRepository.saveTask(uid, saved) }
         }
     }
 
@@ -905,18 +1096,22 @@ class GardenViewModel(
                 TaskReminderScheduler.schedule(getApplication(), task, plotName)
             }
             authRepository.currentUserId?.let { uid ->
-                if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.saveTask(uid, task) }
+                launchCloudWrite("Статус плана сохранён локально, но не отправлен в облако") { gardenRepository.saveTask(uid, task) }
             }
         }
     }
 
     fun deleteTask(id: String) {
+        val now = System.currentTimeMillis()
         TaskReminderScheduler.cancel(getApplication(), id)
         updateAndPersist { state ->
-            state.copy(plannerTasks = state.plannerTasks.filterNot { it.id == id })
+            state.copy(
+                plannerTasks = state.plannerTasks.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("tasks", id) to now)
+            )
         }
         authRepository.currentUserId?.let { uid ->
-            if (gardenRepository.isCloudAvailable) viewModelScope.launch { gardenRepository.deleteDocument(uid, "tasks", id) }
+            launchCloudWrite("План удалён локально, но не удалён из облака") { gardenRepository.deleteDocument(uid, "tasks", id, now) }
         }
     }
 
@@ -934,17 +1129,20 @@ class GardenViewModel(
         }
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.saveFeed(uid, finalRecord) }
+            launchCloudWrite("Корм сохранён локально, но не отправлен в облако") { gardenRepository.saveFeed(uid, finalRecord) }
         }
     }
 
     fun deleteFeed(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(feedRecords = state.feedRecords.filterNot { it.id == id })
+            state.copy(
+                feedRecords = state.feedRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("feed_records", id) to now)
+            )
         }
-        val uid = authRepository.currentUserId
-        if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.deleteDocument(uid, "feed_records", id) }
+        authRepository.currentUserId?.let { uid ->
+            launchCloudWrite("Запись корма удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "feed_records", id, now) }
         }
     }
 
@@ -962,17 +1160,20 @@ class GardenViewModel(
         }
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.saveVet(uid, finalRecord) }
+            launchCloudWrite("Запись ветеринарии сохранена локально, но не отправлена в облако") { gardenRepository.saveVet(uid, finalRecord) }
         }
     }
 
     fun deleteVet(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(vetRecords = state.vetRecords.filterNot { it.id == id })
+            state.copy(
+                vetRecords = state.vetRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("vet_records", id) to now)
+            )
         }
-        val uid = authRepository.currentUserId
-        if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.deleteDocument(uid, "vet_records", id) }
+        authRepository.currentUserId?.let { uid ->
+            launchCloudWrite("Запись ветеринарии удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "vet_records", id, now) }
         }
     }
 
@@ -990,17 +1191,20 @@ class GardenViewModel(
         }
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.saveProduct(uid, finalRecord) }
+            launchCloudWrite("Продукция сохранена локально, но не отправлена в облако") { gardenRepository.saveProduct(uid, finalRecord) }
         }
     }
 
     fun deleteProduct(id: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(productRecords = state.productRecords.filterNot { it.id == id })
+            state.copy(
+                productRecords = state.productRecords.filterNot { it.id == id },
+                deletedRecords = state.deletedRecords + (tombstoneKey("product_records", id) to now)
+            )
         }
-        val uid = authRepository.currentUserId
-        if (uid != null && gardenRepository.isCloudAvailable) {
-            viewModelScope.launch { gardenRepository.deleteDocument(uid, "product_records", id) }
+        authRepository.currentUserId?.let { uid ->
+            launchCloudWrite("Запись продукции удалена локально, но не удалена из облака") { gardenRepository.deleteDocument(uid, "product_records", id, now) }
         }
     }
 
@@ -1032,36 +1236,24 @@ class GardenViewModel(
         }
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable && !_uiState.value.isGuestMode) {
-            viewModelScope.launch {
+            launchCloudWrite("Заметка сохранена локально, но не отправлена в облако") {
                 gardenRepository.saveDiaryNote(uid, note)
-                    .onFailure { err ->
-                        _uiState.update {
-                            it.copy(
-                                isCloudConnected = false,
-                                errorMessage = "Заметка сохранена локально, но не отправлена в облако: ${err.message ?: "нет связи"}"
-                            )
-                        }
-                    }
             }
         }
     }
 
     fun deleteDiaryNote(noteId: String) {
+        val now = System.currentTimeMillis()
         updateAndPersist { state ->
-            state.copy(diaryNotes = state.diaryNotes.filterNot { it.id == noteId })
+            state.copy(
+                diaryNotes = state.diaryNotes.filterNot { it.id == noteId },
+                deletedRecords = state.deletedRecords + (tombstoneKey("diary_notes", noteId) to now)
+            )
         }
         val uid = authRepository.currentUserId
         if (uid != null && gardenRepository.isCloudAvailable && !_uiState.value.isGuestMode) {
-            viewModelScope.launch {
-                gardenRepository.deleteDocument(uid, "diary_notes", noteId)
-                    .onFailure { err ->
-                        _uiState.update {
-                            it.copy(
-                                isCloudConnected = false,
-                                errorMessage = "Заметка удалена локально, но не удалена из облака: ${err.message ?: "нет связи"}"
-                            )
-                        }
-                    }
+            launchCloudWrite("Заметка удалена локально, но не удалена из облака") {
+                gardenRepository.deleteDocument(uid, "diary_notes", noteId, now)
             }
         }
     }
