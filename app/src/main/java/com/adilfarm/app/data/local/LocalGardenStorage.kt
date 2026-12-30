@@ -34,7 +34,8 @@ data class LocalGardenSnapshot(
     val feedRecords: List<FeedRecord> = emptyList(),
     val vetRecords: List<VetRecord> = emptyList(),
     val productRecords: List<ProductRecord> = emptyList(),
-    val diaryNotes: List<DiaryNote> = emptyList()
+    val diaryNotes: List<DiaryNote> = emptyList(),
+    val deletedRecords: Map<String, Long> = emptyMap()
 )
 
 /**
@@ -47,6 +48,17 @@ class LocalGardenStorage(context: Context) {
     private val backupFile = File(context.filesDir, "moysad_local_data_v1.backup.json")
     private val atomicFile = AtomicFile(file)
 
+    private fun writePrimaryAtomic(bytes: ByteArray) {
+        val out = atomicFile.startWrite()
+        try {
+            out.write(bytes)
+            atomicFile.finishWrite(out)
+        } catch (e: Exception) {
+            atomicFile.failWrite(out)
+            throw e
+        }
+    }
+
     @Synchronized
     fun load(): LocalGardenSnapshot {
         if (file.exists() || File(file.path + ".bak").exists()) {
@@ -57,7 +69,11 @@ class LocalGardenStorage(context: Context) {
         }
         if (backupFile.exists()) {
             runCatching {
-                parseSnapshotJson(backupFile.readText(Charsets.UTF_8))
+                val backupBytes = backupFile.readBytes()
+                val parsed = parseSnapshotJson(backupBytes.toString(Charsets.UTF_8))
+                // Восстанавливаем основной файл сразу, чтобы следующее сохранение не перетёрло рабочую копию повреждённым файлом
+                runCatching { writePrimaryAtomic(backupBytes) }
+                parsed
             }.onSuccess { return it }
         }
         return LocalGardenSnapshot()
@@ -68,12 +84,28 @@ class LocalGardenStorage(context: Context) {
      * (используется при выходе из аккаунта и удалении аккаунта).
      */
     @Synchronized
-    fun clear() {
+    fun clear(): Result<Unit> {
         runCatching { atomicFile.delete() }
-        runCatching { file.delete() }
-        runCatching { backupFile.delete() }
-        runCatching { File(file.path + ".bak").delete() }
-        runCatching { File(file.parentFile, "${backupFile.name}.tmp").delete() }
+        val targets = listOf(
+            file,
+            backupFile,
+            File(file.path + ".bak"),
+            File(file.parentFile, "${backupFile.name}.tmp")
+        )
+        val remaining = mutableListOf<String>()
+        targets.forEach { target ->
+            if (target.exists()) {
+                val deleted = runCatching { target.delete() }.getOrDefault(false)
+                if (!deleted || target.exists()) {
+                    remaining.add(target.name)
+                }
+            }
+        }
+        return if (remaining.isEmpty()) {
+            Result.success(Unit)
+        } else {
+            Result.failure(IllegalStateException("Не удалось удалить локальные файлы: ${remaining.joinToString(", ")}"))
+        }
     }
 
     private fun parseSnapshotJson(rawJson: String): LocalGardenSnapshot {
@@ -359,9 +391,23 @@ class LocalGardenStorage(context: Context) {
             }
         }
 
+        val deletedRecords = buildMap<String, Long> {
+            val obj = root.optJSONObject("deletedRecords")
+            if (obj != null) {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val ts = obj.optLong(key, 0L)
+                    if (key.isNotBlank() && ts > 0L) {
+                        put(key, ts)
+                    }
+                }
+            }
+        }
+
         return LocalGardenSnapshot(
             fields, irrigation, works, treatments, otherExpenses, harvestSales, tasks,
-            feedRecords, vetRecords, productRecords, diaryNotes
+            feedRecords, vetRecords, productRecords, diaryNotes, deletedRecords
         )
     }
 
@@ -583,11 +629,21 @@ class LocalGardenStorage(context: Context) {
             }
         })
 
+        root.put("deletedRecords", JSONObject().apply {
+            snapshot.deletedRecords.forEach { (key, deletedAt) ->
+                if (key.isNotBlank() && deletedAt > 0L) {
+                    put(key, deletedAt)
+                }
+            }
+        })
+
         val bytes = root.toString().toByteArray(Charsets.UTF_8)
         if (file.exists() && file.length() > 0L) {
             runCatching {
                 val currentBytes = atomicFile.openRead().use { it.readBytes() }
                 if (currentBytes.isNotEmpty()) {
+                    // Копируем в резервный файл только снимок, полностью прошедший разбор модели данных
+                    parseSnapshotJson(currentBytes.toString(Charsets.UTF_8))
                     val bakTmp = File(file.parentFile, "${backupFile.name}.tmp")
                     bakTmp.writeBytes(currentBytes)
                     if (!bakTmp.renameTo(backupFile)) {
@@ -597,13 +653,6 @@ class LocalGardenStorage(context: Context) {
                 }
             }
         }
-        val out = atomicFile.startWrite()
-        try {
-            out.write(bytes)
-            atomicFile.finishWrite(out)
-        } catch (e: Exception) {
-            atomicFile.failWrite(out)
-            throw e
-        }
+        writePrimaryAtomic(bytes)
     }
 }

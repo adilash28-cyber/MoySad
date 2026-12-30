@@ -134,10 +134,12 @@ fun toEditableNumberString(value: Double?): String {
 }
 
 /**
- * Надёжный разбор введённой суммы/числа:
- * - "20,000" -> 20000.0
+ * Однозначный разбор введённой суммы или дробного числа:
  * - "20 000" -> 20000.0
  * - "1,000,000" -> 1000000.0
+ * - "1,234.5" -> 1234.5
+ * - "1,234" -> 1.234 (одна запятая всегда считается десятичным разделителем)
+ * - "150,5" -> 150.5
  * - "150.5" -> 150.5
  */
 fun parseDecimalInput(raw: String): Double? {
@@ -147,9 +149,6 @@ fun parseDecimalInput(raw: String): Double? {
     val normalized = when {
         cleaned.contains(',') && cleaned.contains('.') -> cleaned.replace(",", "")
         cleaned.count { it == ',' } > 1 -> cleaned.replace(",", "")
-        cleaned.contains(',') && cleaned.substringAfter(',').length == 3 && cleaned.substringBefore(',').isNotEmpty() -> {
-            cleaned.replace(",", "")
-        }
         cleaned.contains(',') -> cleaned.replace(',', '.')
         else -> cleaned
     }

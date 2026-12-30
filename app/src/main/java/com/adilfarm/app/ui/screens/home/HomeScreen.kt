@@ -114,6 +114,7 @@ fun HomeScreen(
     onOpenDiary: () -> Unit,
     onOpenLogin: () -> Unit,
     onSignOut: () -> Unit,
+    onSyncNow: () -> Unit = {},
     onDeleteAccount: () -> Unit,
     onClearError: () -> Unit
 ) {
@@ -731,6 +732,24 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryText
                         )
+                        OutlinedButton(
+                            onClick = onSyncNow,
+                            enabled = !uiState.isSyncing && !uiState.isLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = PrimaryGreen.copy(alpha = 0.06f),
+                                contentColor = DarkGreen
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (uiState.isSyncing || uiState.isLoading) strings.syncingData else strings.syncDataNow,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Spacer(modifier = Modifier.height(2.dp))
                         TextButton(
                             onClick = {

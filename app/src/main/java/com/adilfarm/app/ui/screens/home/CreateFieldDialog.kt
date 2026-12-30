@@ -148,6 +148,8 @@ fun CreateFieldDialog(
     var areaText by remember { mutableStateOf(toEditableNumberString(initial?.areaHectares)) }
     var countText by remember { mutableStateOf(initial?.treeCount?.toString() ?: "") }
     var showNameError by remember { mutableStateOf(false) }
+    var showAreaError by remember { mutableStateOf(false) }
+    var showCountError by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -187,8 +189,13 @@ fun CreateFieldDialog(
                         value = areaText,
                         onValueChange = { input ->
                             areaText = input.filter { it.isDigit() || it == '.' || it == ',' || it == ' ' }
+                            showAreaError = false
                         },
                         label = { Text(S.areaHaOptional) },
+                        isError = showAreaError,
+                        supportingText = if (showAreaError) {
+                            { Text(S.errInvalidNumber) }
+                        } else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         visualTransformation = ThousandsSeparatorVisualTransformation(),
                         singleLine = true,
@@ -202,8 +209,13 @@ fun CreateFieldDialog(
                     value = countText,
                     onValueChange = { input ->
                         countText = input.filter { it.isDigit() }
+                        showCountError = false
                     },
                     label = { Text(S.noteOrCountOptional) },
+                    isError = showCountError,
+                    supportingText = if (showCountError) {
+                        { Text(S.errInvalidNumber) }
+                    } else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     visualTransformation = ThousandsSeparatorVisualTransformation(),
                     singleLine = true,
@@ -225,8 +237,22 @@ fun CreateFieldDialog(
                         showNameError = true
                         return@Button
                     }
-                    val area = if (isFarm) null else parseDecimalInput(areaText)
-                    val count = countText.toIntOrNull()
+                    val area = if (isFarm || areaText.isBlank()) {
+                        null
+                    } else {
+                        parseDecimalInput(areaText) ?: run {
+                            showAreaError = true
+                            return@Button
+                        }
+                    }
+                    val count = if (countText.isBlank()) {
+                        null
+                    } else {
+                        countText.toIntOrNull() ?: run {
+                            showCountError = true
+                            return@Button
+                        }
+                    }
                     onSave(name.trim(), area, count)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
