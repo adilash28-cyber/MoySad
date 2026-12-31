@@ -103,7 +103,7 @@ class AccessRepository(
     }
 
     suspend fun claimTrial(uid: String): Result<AccessState> = runCatching {
-        val raw = functions.getHttpsCallable("claimTrial").call().await().data as? Map<*, *>
+        val raw = functions.getHttpsCallable("claimTrial").call().await().getData() as? Map<*, *>
             ?: error("Empty response from claimTrial")
         val state = mapServerResult(uid, raw)
         saveCachedState(uid, state)
@@ -244,7 +244,7 @@ class AccessRepository(
             "purchaseToken" to purchaseToken,
             "packageName" to packageName
         )
-        val raw = functions.getHttpsCallable("verifyPurchase").call(payload).await().data as? Map<*, *>
+        val raw = functions.getHttpsCallable("verifyPurchase").call(payload).await().getData() as? Map<*, *>
             ?: error("Empty response from verifyPurchase")
         val state = mapServerResult(uid, raw)
         saveCachedState(uid, state)
@@ -256,7 +256,7 @@ class AccessRepository(
             "purchaseToken" to purchaseToken,
             "packageName" to packageName
         )
-        val raw = functions.getHttpsCallable("restorePurchase").call(payload).await().data as? Map<*, *>
+        val raw = functions.getHttpsCallable("restorePurchase").call(payload).await().getData() as? Map<*, *>
             ?: error("Empty response from restorePurchase")
         val state = mapServerResult(uid, raw)
         saveCachedState(uid, state)
