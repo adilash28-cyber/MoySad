@@ -97,6 +97,7 @@ import com.adilfarm.app.ui.theme.PrimaryGreen
 import com.adilfarm.app.ui.theme.PrimaryText
 import com.adilfarm.app.ui.theme.SecondaryText
 import com.adilfarm.app.ui.theme.SurfaceWhite
+import com.adilfarm.app.ui.components.ReadOnlyBanner
 import com.adilfarm.app.ui.viewmodel.GardenUiState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -115,6 +116,7 @@ fun HomeScreen(
     onOpenLogin: () -> Unit,
     onSignOut: () -> Unit,
     onSyncNow: () -> Unit = {},
+    onOpenSubscription: () -> Unit = {},
     onDeleteAccount: () -> Unit,
     onClearError: () -> Unit
 ) {
@@ -746,6 +748,23 @@ fun HomeScreen(
                             Text(
                                 text = if (uiState.isSyncing || uiState.isLoading) strings.syncingData else strings.syncDataNow,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showAccountDialog = false
+                                onOpenSubscription()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, DarkGreen.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Подписка и доступ",
+                                fontWeight = FontWeight.SemiBold,
+                                color = DarkGreen,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
