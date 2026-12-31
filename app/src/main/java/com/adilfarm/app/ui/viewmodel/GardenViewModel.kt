@@ -942,8 +942,26 @@ class GardenViewModel(
         nextState?.let { persistLocal(it) }
     }
 
+    /**
+     * Блокирует создание, изменение и удаление записей хозяйства в режиме READ_ONLY,
+     * при этом просмотр, экспорт отчётов и удаление аккаунта остаются доступны.
+     */
+    private fun ensureCanEdit(): Boolean {
+        if (_uiState.value.isReadOnly) {
+            _uiState.update {
+                it.copy(
+                    showPurchaseDialog = true,
+                    errorMessage = "Режим только просмотра: продлите доступ, чтобы изменять записи."
+                )
+            }
+            return false
+        }
+        return true
+    }
+
     // --- Поля ---
     fun createField(name: String, areaHectares: Double?, treeCount: Int?, farmType: FarmType = FarmType.ORCHARD) {
+        if (!ensureCanEdit()) return
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Введите название участка.") }
@@ -975,6 +993,7 @@ class GardenViewModel(
     }
 
     fun updateField(fieldId: String, name: String, areaHectares: Double?, treeCount: Int?) {
+        if (!ensureCanEdit()) return
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Введите название участка.") }
@@ -1004,6 +1023,7 @@ class GardenViewModel(
     }
 
     fun deleteField(fieldId: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         _uiState.value.plannerTasks.filter { it.fieldId == fieldId }.forEach {
             TaskReminderScheduler.cancel(getApplication(), it.id)
@@ -1051,6 +1071,7 @@ class GardenViewModel(
 
     // --- 5.1. Полив (без лимита) ---
     fun saveIrrigation(record: IrrigationRecord) {
+        if (!ensureCanEdit()) return
         val isNew = record.id.isBlank()
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
@@ -1070,6 +1091,7 @@ class GardenViewModel(
     }
 
     fun deleteIrrigation(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1084,6 +1106,7 @@ class GardenViewModel(
 
     // --- 5.2. Работы (без лимита) ---
     fun saveWork(record: WorkRecord) {
+        if (!ensureCanEdit()) return
         val isNew = record.id.isBlank()
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
@@ -1103,6 +1126,7 @@ class GardenViewModel(
     }
 
     fun deleteWork(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1117,6 +1141,7 @@ class GardenViewModel(
 
     // --- 5.3. Защита и удобрения (без лимита) ---
     fun saveTreatment(record: TreatmentFertilizerRecord) {
+        if (!ensureCanEdit()) return
         val isNew = record.id.isBlank()
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
@@ -1136,6 +1161,7 @@ class GardenViewModel(
     }
 
     fun deleteTreatment(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1150,6 +1176,7 @@ class GardenViewModel(
 
     // --- Прочие расходы ---
     fun saveOtherExpense(record: OtherExpenseRecord) {
+        if (!ensureCanEdit()) return
         val isNew = record.id.isBlank()
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
@@ -1169,6 +1196,7 @@ class GardenViewModel(
     }
 
     fun deleteOtherExpense(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1183,6 +1211,7 @@ class GardenViewModel(
 
     // --- 5.4. Урожай (продажи) ---
     fun saveHarvest(record: HarvestSaleRecord) {
+        if (!ensureCanEdit()) return
         val isNew = record.id.isBlank()
         val saved = record.copy(
             id = if (isNew) UUID.randomUUID().toString() else record.id,
@@ -1202,6 +1231,7 @@ class GardenViewModel(
     }
 
     fun deleteHarvest(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1216,6 +1246,7 @@ class GardenViewModel(
 
     // --- 5.6. Планировщик (без лимита) ---
     fun saveTask(task: PlannerTask) {
+        if (!ensureCanEdit()) return
         val isNew = task.id.isBlank()
         val saved = task.copy(
             id = if (isNew) UUID.randomUUID().toString() else task.id,
@@ -1239,6 +1270,7 @@ class GardenViewModel(
     }
 
     fun toggleTaskCompleted(id: String) {
+        if (!ensureCanEdit()) return
         var updatedTask: PlannerTask? = null
         updateAndPersist { state ->
             state.copy(
@@ -1267,6 +1299,7 @@ class GardenViewModel(
     }
 
     fun deleteTask(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         TaskReminderScheduler.cancel(getApplication(), id)
         updateAndPersist { state ->
@@ -1282,6 +1315,7 @@ class GardenViewModel(
 
     // --- Ферма: Корма ---
     fun saveFeed(record: FeedRecord) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         val finalRecord = if (record.id.isBlank()) {
             record.copy(id = UUID.randomUUID().toString(), updatedAt = now)
@@ -1299,6 +1333,7 @@ class GardenViewModel(
     }
 
     fun deleteFeed(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1313,6 +1348,7 @@ class GardenViewModel(
 
     // --- Ферма: Ветеринария ---
     fun saveVet(record: VetRecord) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         val finalRecord = if (record.id.isBlank()) {
             record.copy(id = UUID.randomUUID().toString(), updatedAt = now)
@@ -1330,6 +1366,7 @@ class GardenViewModel(
     }
 
     fun deleteVet(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1344,6 +1381,7 @@ class GardenViewModel(
 
     // --- Ферма: Продукция ---
     fun saveProduct(record: ProductRecord) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         val finalRecord = if (record.id.isBlank()) {
             record.copy(id = UUID.randomUUID().toString(), updatedAt = now)
@@ -1361,6 +1399,7 @@ class GardenViewModel(
     }
 
     fun deleteProduct(id: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
@@ -1380,6 +1419,7 @@ class GardenViewModel(
     // ==================== Дневник наблюдений (только для авторизованных) ====================
 
     fun saveDiaryNote(dateEpochDay: Long, title: String, text: String, existingId: String? = null) {
+        if (!ensureCanEdit()) return
         val cleanText = text.trim()
         if (cleanText.isEmpty()) return
         val cleanTitle = title.trim()
@@ -1408,6 +1448,7 @@ class GardenViewModel(
     }
 
     fun deleteDiaryNote(noteId: String) {
+        if (!ensureCanEdit()) return
         val now = System.currentTimeMillis()
         updateAndPersist { state ->
             state.copy(
