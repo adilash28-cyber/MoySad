@@ -1,6 +1,13 @@
 package com.adilfarm.app.ui.navigation
 
+import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import com.adilfarm.app.ui.components.AnnualPurchaseDialog
+import com.adilfarm.app.ui.components.SevenDayExpiryReminderDialog
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.adilfarm.app.ui.i18n.S
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +53,7 @@ fun MoySadNavGraph(
 ) {
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsState()
+    val activity = LocalContext.current as? Activity
 
     NavHost(
         navController = navController,
@@ -105,6 +113,9 @@ fun MoySadNavGraph(
                 },
                 onSyncNow = {
                     viewModel.syncFromCloud()
+                },
+                onOpenSubscription = {
+                    viewModel.openPurchaseDialog()
                 },
                 onSignOut = {
                     viewModel.signOut {
@@ -296,5 +307,33 @@ fun MoySadNavGraph(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
+
+    if (uiState.showSevenDayReminderDialog && uiState.accessState.accessEndsAtMs != null) {
+        val dateText = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
+            .format(Date(uiState.accessState.accessEndsAtMs!!))
+        SevenDayExpiryReminderDialog(
+            expiryDateFormatted = dateText,
+            onDismiss = { viewModel.dismissSevenDayReminder() },
+            onRenewClick = {
+                viewModel.dismissSevenDayReminder()
+                viewModel.openPurchaseDialog()
+            }
+        )
+    }
+
+    if (uiState.showPurchaseDialog) {
+        AnnualPurchaseDialog(
+            localizedPrice = uiState.localizedAnnualPrice,
+            canExtendNow = uiState.accessState.canPurchaseOrExtend(),
+            extendAvailableDateText = uiState.accessState.allowExtendAfterTimeIso,
+            onConfirmPurchase = {
+                if (activity != null) {
+                    viewModel.startAnnualPurchase(activity)
+                }
+            },
+            onRestoreClick = { viewModel.restorePurchases() },
+            onDismiss = { viewModel.dismissPurchaseDialog() }
+        )
     }
 }
