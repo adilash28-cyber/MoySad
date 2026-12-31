@@ -2,11 +2,13 @@ package com.adilfarm.app.ui.viewmodel
 
 import android.app.Application
 import android.app.Activity
+import android.util.Log
 import com.adilfarm.app.data.billing.AccessRepository
 import com.adilfarm.app.data.billing.PlayBillingManager
 import com.adilfarm.app.domain.model.AccessState
 import com.adilfarm.app.domain.model.AccessStatus
 import com.android.billingclient.api.Purchase
+import com.google.firebase.functions.FirebaseFunctionsException
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,7 +32,8 @@ import com.adilfarm.app.domain.model.SectionLimits
 import com.adilfarm.app.domain.model.TreatmentFertilizerRecord
 import com.adilfarm.app.domain.model.WorkRecord
 import com.adilfarm.app.notifications.TaskReminderScheduler
-import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.adilfarm.app.ui.i18n.AppLanguage
+import com.adilfarm.app.ui.i18n.LanguageManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,10 +76,11 @@ data class GardenUiState(
     val localizedAnnualPrice: String? = null,
     val showPurchaseDialog: Boolean = false,
     val showSevenDayReminderDialog: Boolean = false,
-    val isBillingBusy: Boolean = false
+    val isBillingBusy: Boolean = false,
+    val isLocalStorageBlocked: Boolean = false
 ) {
     val isReadOnly: Boolean
-        get() = isSignedIn && accessState.status == AccessStatus.READ_ONLY
+        get() = isLocalStorageBlocked || (isSignedIn && !accessState.canEditData()) || (!isSignedIn && trialExpired)
 
     val canCreateMoreFields: Boolean
         get() = true
@@ -231,7 +235,22 @@ class GardenViewModel(
     private val localStorage = LocalGardenStorage(application.applicationContext)
     private val storageMutex = Mutex()
     private val cloudMutex = Mutex()
+    private val accessMutex = Mutex()
     private val snapshotGeneration = AtomicLong(0L)
+    private val sessionGeneration = AtomicLong(0L)
+    @Volatile
+    private var localStorageBlocked: Boolean = false
+
+    private fun isSessionActive(uid: String, sessionGen: Long): Boolean {
+        return !isLocalStorageBlocked() &&
+            authRepository.currentUserId == uid &&
+            sessionGeneration.get() == sessionGen
+    }
+
+    private fun setLocalStorageBlocked(blocked: Boolean) {
+        localStorageBlocked = blocked
+        _uiState.update { it.copy(isLocalStorageBlocked = blocked) }
+    }
     private val authRepository = AuthRepository()
     private val gardenRepository = GardenRepository()
     private val accessRepository = AccessRepository(application.applicationContext)
@@ -245,8 +264,38 @@ class GardenViewModel(
     val uiState: StateFlow<GardenUiState> = _uiState.asStateFlow()
 
     init {
-        val snapshot = localStorage.load()
         val uid = authRepository.currentUserId
+        val pendingClear = trialPrefs.getBoolean(KEY_PENDING_LOCAL_CLEAR, false)
+        val pendingOp = trialPrefs.getString(KEY_PENDING_CLEAR_OP, "").orEmpty()
+        val pendingUid = trialPrefs.getString(KEY_PENDING_CLEAR_UID, "").orEmpty()
+        var initWarning: String? = null
+        val snapshot = if (pendingClear) {
+            val sameAccountUnresolvedDelete =
+                uid != null && pendingOp == OP_DELETE_ACCOUNT && pendingUid == uid
+            if (sameAccountUnresolvedDelete) {
+                // Сервер мог отклонить удаление, но снять маркер не удалось — сохраняем локальные данные
+                // этого же аккаунта изолированно в режиме только чтения до разрешения состояния.
+                setLocalStorageBlocked(true)
+                initWarning = billingText(
+                    "Обнаружена незавершённая попытка удаления аккаунта. Ваши локальные данные сохранены, но редактирование и синхронизация временно заблокированы.",
+                    "Հայտնաբերվել է հաշվի ջնջման անավարտ փորձ։ Ձեր տեղական տվյալները պահպանված են, բայց խմբագրումն ու սինխրոնացումը ժամանակավորապես արգելափակված են։"
+                )
+                localStorage.load()
+            } else {
+                val cleared = localStorage.clear().isSuccess
+                val markerCleared = if (cleared) clearPendingLocalClear() else false
+                if (!cleared || !markerCleared) {
+                    setLocalStorageBlocked(true)
+                    initWarning = billingText(
+                        "Не удалось завершить очистку локальных данных предыдущего аккаунта. Синхронизация и редактирование приостановлены.",
+                        "Չհաջողվեց ավարտել նախորդ հաշվի տեղական տվյալների մաքրումը։ Սինխրոնացումն ու խմբագրումը դադարեցված են։"
+                    )
+                }
+                LocalGardenSnapshot()
+            }
+        } else {
+            localStorage.load()
+        }
         val trialState = computeTrialState()
         val guestActive = uid == null && trialPrefs.getBoolean(KEY_GUEST_ACTIVE, false) && !trialState.second
         _uiState.update {
@@ -269,17 +318,25 @@ class GardenViewModel(
                 trialDaysLeft = trialState.first,
                 trialExpired = trialState.second,
                 userEmail = authRepository.currentUserEmail,
-                isCloudConnected = gardenRepository.isCloudAvailable && uid != null
+                isCloudConnected = gardenRepository.isCloudAvailable && uid != null,
+                isLocalStorageBlocked = localStorageBlocked,
+                errorMessage = initWarning ?: it.errorMessage
             )
         }
         observeBilling()
         if (uid != null) {
             _uiState.update { it.copy(accessState = accessRepository.loadCachedState(uid)) }
-            refreshAccess(uid)
+            refreshAccess(
+                uid = uid,
+                syncAfterIfWritable = true,
+                checkPlayPurchasesIfReadOnly = true
+            )
         }
-        if (uid != null && gardenRepository.isCloudAvailable) {
-            syncFromCloud(uid)
-        }
+    }
+
+    private fun billingText(ru: String, hy: String): String {
+        val lang = LanguageManager.getSavedLanguage(getApplication())
+        return if (lang == AppLanguage.HY) hy else ru
     }
 
     private fun observeBilling() {
@@ -304,11 +361,17 @@ class GardenViewModel(
                                     showPurchaseDialog = false
                                 )
                             }
+                            if (updated.canSyncWritesToCloud() && gardenRepository.isCloudAvailable) {
+                                syncFromCloud(uid)
+                            }
                         }.onFailure { err ->
                             _uiState.update {
                                 it.copy(
                                     isBillingBusy = false,
-                                    errorMessage = "Не удалось подтвердить покупку: ${err.localizedMessage ?: "ошибка сервера"}"
+                                    errorMessage = billingText(
+                                        "Не удалось подтвердить покупку: ${err.localizedMessage ?: "ошибка сервера"}",
+                                        "Չհաջողվեց հաստատել գնումը՝ ${err.localizedMessage ?: "սերվերի սխալ"}"
+                                    )
                                 )
                             }
                         }
@@ -317,7 +380,10 @@ class GardenViewModel(
                         _uiState.update {
                             it.copy(
                                 isBillingBusy = false,
-                                errorMessage = "Платёж обрабатывается Google Play. Доступ откроется после подтверждения."
+                                errorMessage = billingText(
+                                    "Платёж обрабатывается Google Play. Доступ откроется после подтверждения.",
+                                    "Վճարումը մշակվում է Google Play-ում։ Մուտքը կբացվի հաստատումից հետո։"
+                                )
                             )
                         }
                     }
@@ -325,22 +391,98 @@ class GardenViewModel(
                         _uiState.update { it.copy(isBillingBusy = false) }
                     }
                     is PlayBillingManager.BillingEvent.Error -> {
-                        _uiState.update { it.copy(isBillingBusy = false, errorMessage = event.message) }
+                        Log.w("GardenViewModel", "Play Billing error: ${event.message}")
+                        _uiState.update {
+                            it.copy(
+                                isBillingBusy = false,
+                                errorMessage = billingText(
+                                    "Не удалось связаться с Google Play. Попробуйте позже.",
+                                    "Չհաջողվեց կապ հաստատել Google Play-ի հետ։ Փորձեք ավելի ուշ։"
+                                )
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    fun refreshAccess(uid: String? = authRepository.currentUserId) {
+    fun refreshAccess(
+        uid: String? = authRepository.currentUserId,
+        syncAfterIfWritable: Boolean = false,
+        checkPlayPurchasesIfReadOnly: Boolean = false
+    ) {
         val targetUid = uid ?: return
         viewModelScope.launch {
-            val fresh = accessRepository.refreshAccessFromServer(targetUid)
+            val previousAccess = _uiState.value.accessState
+            val fresh = accessMutex.withLock {
+                accessRepository.refreshAccessFromServer(targetUid)
+            }
+            if (authRepository.currentUserId != targetUid) return@launch
             _uiState.update {
                 it.copy(
                     accessState = fresh,
                     showSevenDayReminderDialog = fresh.shouldShowSevenDayReminder()
                 )
+            }
+            val shouldSync = fresh.canSyncWritesToCloud() &&
+                gardenRepository.isCloudAvailable &&
+                (syncAfterIfWritable || !previousAccess.canSyncWritesToCloud())
+            if (shouldSync) {
+                syncFromCloud(targetUid)
+            } else if (checkPlayPurchasesIfReadOnly && fresh.status == AccessStatus.READ_ONLY) {
+                silentlyCheckPlayPurchases(targetUid)
+            }
+        }
+    }
+
+    fun onAppResumed() {
+        val uid = authRepository.currentUserId
+        if (uid == null) {
+            val (daysLeft, expired) = computeTrialState()
+            if (expired) {
+                trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
+            }
+            _uiState.update {
+                it.copy(
+                    trialDaysLeft = daysLeft,
+                    trialExpired = expired,
+                    isGuestMode = if (expired) false else it.isGuestMode
+                )
+            }
+            return
+        }
+        refreshAccess(
+            uid = uid,
+            syncAfterIfWritable = false,
+            checkPlayPurchasesIfReadOnly = true
+        )
+    }
+
+    private fun silentlyCheckPlayPurchases(uid: String) {
+        val pkg = getApplication<Application>().packageName
+        viewModelScope.launch {
+            val result = playBillingManager.queryActivePurchases()
+            if (result !is PlayBillingManager.QueryPurchasesResult.Success) return@launch
+            val active = result.purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+            if (active.isEmpty()) return@launch
+            var latestState: AccessState? = null
+            for (purchase in active) {
+                val res = accessMutex.withLock {
+                    accessRepository.restorePurchase(uid, purchase.purchaseToken, pkg)
+                }
+                res.onSuccess { latestState = it }
+            }
+            val updated = latestState ?: return@launch
+            if (authRepository.currentUserId != uid) return@launch
+            _uiState.update {
+                it.copy(
+                    accessState = updated,
+                    showPurchaseDialog = false
+                )
+            }
+            if (updated.canSyncWritesToCloud() && gardenRepository.isCloudAvailable) {
+                syncFromCloud(uid)
             }
         }
     }
@@ -367,19 +509,40 @@ class GardenViewModel(
 
     fun startAnnualPurchase(activity: Activity) {
         val uid = authRepository.currentUserId ?: run {
-            _uiState.update { it.copy(errorMessage = "Сначала войдите в аккаунт Google.") }
+            _uiState.update {
+                it.copy(
+                    errorMessage = billingText(
+                        "Сначала войдите в аккаунт Google.",
+                        "Նախ մուտք գործեք Google հաշիվ։"
+                    )
+                )
+            }
             return
         }
         val obfuscatedId = AccessRepository.computeObfuscatedAccountId(uid)
         val launched = playBillingManager.launchAnnualPurchase(activity, obfuscatedId)
         if (!launched) {
-            _uiState.update { it.copy(errorMessage = "Не удалось открыть оплату Google Play. Попробуйте позже.") }
+            _uiState.update {
+                it.copy(
+                    errorMessage = billingText(
+                        "Не удалось открыть оплату Google Play. Попробуйте позже.",
+                        "Չհաջողվեց բացել Google Play վճարումը։ Փորձեք ավելի ուշ։"
+                    )
+                )
+            }
         }
     }
 
     fun restorePurchases() {
         val uid = authRepository.currentUserId ?: run {
-            _uiState.update { it.copy(errorMessage = "Сначала войдите в аккаунт Google.") }
+            _uiState.update {
+                it.copy(
+                    errorMessage = billingText(
+                        "Сначала войдите в аккаунт Google.",
+                        "Նախ մուտք գործեք Google հաշիվ։"
+                    )
+                )
+            }
             return
         }
         val pkg = getApplication<Application>().packageName
@@ -392,7 +555,10 @@ class GardenViewModel(
                         _uiState.update {
                             it.copy(
                                 isBillingBusy = false,
-                                errorMessage = "Активная покупка в Google Play не найдена."
+                                errorMessage = billingText(
+                                    "Активная покупка в Google Play не найдена.",
+                                    "Google Play-ում ակտիվ գնում չի գտնվել։"
+                                )
                             )
                         }
                         return@launch
@@ -400,28 +566,46 @@ class GardenViewModel(
                     var latestState: AccessState? = null
                     var lastError: Throwable? = null
                     for (purchase in active) {
-                        val res = accessRepository.restorePurchase(uid, purchase.purchaseToken, pkg)
+                        val res = accessMutex.withLock {
+                            accessRepository.restorePurchase(uid, purchase.purchaseToken, pkg)
+                        }
                         res.onSuccess { latestState = it }.onFailure { lastError = it }
                     }
                     if (latestState != null) {
+                        val restored = latestState!!
                         _uiState.update {
                             it.copy(
-                                accessState = latestState!!,
+                                accessState = restored,
                                 isBillingBusy = false,
                                 showPurchaseDialog = false
                             )
+                        }
+                        if (restored.canSyncWritesToCloud() && gardenRepository.isCloudAvailable) {
+                            syncFromCloud(uid)
                         }
                     } else {
                         _uiState.update {
                             it.copy(
                                 isBillingBusy = false,
-                                errorMessage = "Не удалось восстановить покупку: ${lastError?.localizedMessage ?: "ошибка сервера"}"
+                                errorMessage = billingText(
+                                    "Не удалось восстановить покупку: ${lastError?.localizedMessage ?: "ошибка сервера"}",
+                                    "Չհաջողվեց վերականգնել գնումը՝ ${lastError?.localizedMessage ?: "սերվերի սխալ"}"
+                                )
                             )
                         }
                     }
                 }
                 is PlayBillingManager.QueryPurchasesResult.Error -> {
-                    _uiState.update { it.copy(isBillingBusy = false, errorMessage = result.debugMessage) }
+                    Log.w("GardenViewModel", "QueryPurchases error: ${result.debugMessage}")
+                    _uiState.update {
+                        it.copy(
+                            isBillingBusy = false,
+                            errorMessage = billingText(
+                                "Не удалось проверить покупки в Google Play. Попробуйте позже.",
+                                "Չհաջողվեց ստուգել գնումները Google Play-ում։ Փորձեք ավելի ուշ։"
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -495,8 +679,11 @@ class GardenViewModel(
             authRepository.signInWithGoogleIdToken(idToken)
                 .onSuccess { user ->
                     val uid = user.uid
-                    gardenRepository.ensureUserProfile(uid)
+                    sessionGeneration.incrementAndGet()
                     trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
+                    val freshAccess = accessMutex.withLock {
+                        accessRepository.refreshAccessFromServer(uid)
+                    }
                     _uiState.update {
                         it.copy(
                             isSignedIn = true,
@@ -504,13 +691,29 @@ class GardenViewModel(
                             userEmail = user.email,
                             isAuthLoading = false,
                             authError = null,
-                            isCloudConnected = gardenRepository.isCloudAvailable
+                            isCloudConnected = gardenRepository.isCloudAvailable,
+                            accessState = freshAccess,
+                            showSevenDayReminderDialog = freshAccess.shouldShowSevenDayReminder()
                         )
                     }
-                    if (localSnapshot != null && hasAnyData(localSnapshot)) {
-                        mergeAndSyncGuestData(uid, localSnapshot)
-                    } else {
-                        syncFromCloud(uid)
+                    val cleanForNewAccount = ensureLocalStorageClean()
+                    if (!cleanForNewAccount) {
+                        _uiState.update {
+                            it.copy(
+                                errorMessage = billingText(
+                                    "Синхронизация приостановлена: не удалось очистить локальные данные предыдущего аккаунта.",
+                                    "Սինխրոնացումը դադարեցված է՝ չհաջողվեց մաքրել նախորդ հաշվի տեղական տվյալները։"
+                                )
+                            )
+                        }
+                    } else if (freshAccess.canSyncWritesToCloud()) {
+                        if (localSnapshot != null && hasAnyData(localSnapshot)) {
+                            mergeAndSyncGuestData(uid, localSnapshot)
+                        } else {
+                            syncFromCloud(uid)
+                        }
+                    } else if (freshAccess.status == AccessStatus.READ_ONLY) {
+                        silentlyCheckPlayPurchases(uid)
                     }
                     onSuccess()
                 }
@@ -556,40 +759,148 @@ class GardenViewModel(
         return alive to toPush
     }
 
+    private fun setPendingLocalClear(op: String, uid: String): Boolean {
+        val saved = trialPrefs.edit()
+            .putBoolean(KEY_GUEST_ACTIVE, false)
+            .putBoolean(KEY_PENDING_LOCAL_CLEAR, true)
+            .putString(KEY_PENDING_CLEAR_OP, op)
+            .putString(KEY_PENDING_CLEAR_UID, uid)
+            .commit()
+        if (saved) {
+            setLocalStorageBlocked(true)
+        }
+        return saved
+    }
+
+    private fun clearPendingLocalClear(): Boolean {
+        val cleared = trialPrefs.edit()
+            .putBoolean(KEY_PENDING_LOCAL_CLEAR, false)
+            .remove(KEY_PENDING_CLEAR_OP)
+            .remove(KEY_PENDING_CLEAR_UID)
+            .commit()
+        setLocalStorageBlocked(!cleared)
+        return cleared
+    }
+
+    private fun isLocalStorageBlocked(): Boolean {
+        return localStorageBlocked || trialPrefs.getBoolean(KEY_PENDING_LOCAL_CLEAR, false)
+    }
+
+    private fun isDefiniteDeleteRefusal(err: Throwable): Boolean {
+        return err is FirebaseFunctionsException && when (err.code) {
+            FirebaseFunctionsException.Code.UNAUTHENTICATED,
+            FirebaseFunctionsException.Code.PERMISSION_DENIED,
+            FirebaseFunctionsException.Code.INVALID_ARGUMENT,
+            FirebaseFunctionsException.Code.FAILED_PRECONDITION -> true
+            else -> false
+        }
+    }
+
+    private suspend fun ensureLocalStorageClean(): Boolean {
+        if (!isLocalStorageBlocked()) return true
+        val uid = authRepository.currentUserId
+        val pendingOp = trialPrefs.getString(KEY_PENDING_CLEAR_OP, "").orEmpty()
+        val pendingUid = trialPrefs.getString(KEY_PENDING_CLEAR_UID, "").orEmpty()
+        if (uid != null && pendingOp == OP_DELETE_ACCOUNT && pendingUid == uid) {
+            // Не уничтожаем локальные данные действующего аккаунта автоматически при неразрешённой попытке удаления.
+            return false
+        }
+        val clearResult = storageMutex.withLock { localStorage.clear() }
+        return if (clearResult.isSuccess) {
+            clearPendingLocalClear()
+        } else {
+            setLocalStorageBlocked(true)
+            false
+        }
+    }
+
     fun syncFromCloud(uid: String? = authRepository.currentUserId) {
         if (uid == null || !gardenRepository.isCloudAvailable || _uiState.value.isSyncing) return
+        if (!_uiState.value.accessState.canSyncWritesToCloud()) return
+        if (isLocalStorageBlocked()) {
+            viewModelScope.launch {
+                if (ensureLocalStorageClean()) {
+                    syncFromCloud(uid)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            errorMessage = billingText(
+                                "Синхронизация приостановлена: не удалось очистить локальные данные предыдущего аккаунта.",
+                                "Սինխրոնացումը դադարեցված է՝ չհաջողվեց մաքրել նախորդ հաշվի տեղական տվյալները։"
+                            )
+                        )
+                    }
+                }
+            }
+            return
+        }
+        val sessionGen = sessionGeneration.get()
         viewModelScope.launch {
+            if (!isSessionActive(uid, sessionGen)) return@launch
             _uiState.update { it.copy(isLoading = true, isSyncing = true) }
             try {
             gardenRepository.loadAllUserData(uid)
                 .onSuccess { remote ->
-                    val currentSnapshot = _uiState.value
-                    val mergedTombstones = LinkedHashMap<String, Long>()
-                    currentSnapshot.deletedRecords.forEach { (k, ts) -> mergedTombstones[k] = ts }
-                    remote.deletedRecords.forEach { (k, ts) ->
-                        val prev = mergedTombstones[k] ?: 0L
-                        if (ts > prev) mergedTombstones[k] = ts
-                    }
+                    if (!isSessionActive(uid, sessionGen)) return@onSuccess
+                    var previousTasks = emptyList<PlannerTask>()
+                    var mergedFieldsResult = emptyList<Field>()
+                    var mergedTasksResult = emptyList<PlannerTask>()
+                    var pushFields = emptyList<Field>()
+                    var pushIrr = emptyList<IrrigationRecord>()
+                    var pushWorks = emptyList<WorkRecord>()
+                    var pushTreats = emptyList<TreatmentFertilizerRecord>()
+                    var pushOthers = emptyList<OtherExpenseRecord>()
+                    var pushHarvest = emptyList<HarvestSaleRecord>()
+                    var pushTasks = emptyList<PlannerTask>()
+                    var pushFeed = emptyList<FeedRecord>()
+                    var pushVet = emptyList<VetRecord>()
+                    var pushProducts = emptyList<ProductRecord>()
+                    var pushDiary = emptyList<DiaryNote>()
+                    var tombstonesToPush = emptyMap<String, Long>()
 
-                    val (mergedFields, pushFields) = mergeCollectionWithTombstones("fields", currentSnapshot.fields, remote.fields, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedIrr, pushIrr) = mergeCollectionWithTombstones("irrigation", currentSnapshot.irrigationRecords, remote.irrigation, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedWorks, pushWorks) = mergeCollectionWithTombstones("works", currentSnapshot.workRecords, remote.works, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedTreats, pushTreats) = mergeCollectionWithTombstones("treatments", currentSnapshot.treatmentRecords, remote.treatments, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedOthers, pushOthers) = mergeCollectionWithTombstones("other_expenses", currentSnapshot.otherExpenseRecords, remote.otherExpenses, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedHarvest, pushHarvest) = mergeCollectionWithTombstones("sales", currentSnapshot.harvestRecords, remote.harvestSales, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedTasks, pushTasks) = mergeCollectionWithTombstones("tasks", currentSnapshot.plannerTasks, remote.tasks, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedFeed, pushFeed) = mergeCollectionWithTombstones("feed_records", currentSnapshot.feedRecords, remote.feedRecords, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedVet, pushVet) = mergeCollectionWithTombstones("vet_records", currentSnapshot.vetRecords, remote.vetRecords, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedProducts, pushProducts) = mergeCollectionWithTombstones("product_records", currentSnapshot.productRecords, remote.productRecords, mergedTombstones, { it.id }, { it.updatedAt })
-                    val (mergedDiary, pushDiary) = mergeCollectionWithTombstones("diary_notes", currentSnapshot.diaryNotes, remote.diaryNotes, mergedTombstones, { it.id }, { it.updatedAt })
-
-                    val tombstonesToPush = mergedTombstones.filter { (key, ts) ->
-                        val remoteTs = remote.deletedRecords[key] ?: 0L
-                        ts > remoteTs
-                    }
-
-                    // 1) Применяем объединённое состояние локально сразу
+                    // 1) Атомарно объединяем свежие локальные данные с облаком (защита от перезаписи параллельных правок)
+                    var applied = false
                     updateAndPersist { current ->
+                        if (!isSessionActive(uid, sessionGen)) return@updateAndPersist current
+                        applied = true
+                        previousTasks = current.plannerTasks
+                        val mergedTombstones = LinkedHashMap<String, Long>()
+                        current.deletedRecords.forEach { (k, ts) -> mergedTombstones[k] = ts }
+                        remote.deletedRecords.forEach { (k, ts) ->
+                            val prev = mergedTombstones[k] ?: 0L
+                            if (ts > prev) mergedTombstones[k] = ts
+                        }
+
+                        val (mergedFields, pFields) = mergeCollectionWithTombstones("fields", current.fields, remote.fields, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedIrr, pIrr) = mergeCollectionWithTombstones("irrigation", current.irrigationRecords, remote.irrigation, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedWorks, pWorks) = mergeCollectionWithTombstones("works", current.workRecords, remote.works, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedTreats, pTreats) = mergeCollectionWithTombstones("treatments", current.treatmentRecords, remote.treatments, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedOthers, pOthers) = mergeCollectionWithTombstones("other_expenses", current.otherExpenseRecords, remote.otherExpenses, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedHarvest, pHarvest) = mergeCollectionWithTombstones("sales", current.harvestRecords, remote.harvestSales, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedTasks, pTasks) = mergeCollectionWithTombstones("tasks", current.plannerTasks, remote.tasks, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedFeed, pFeed) = mergeCollectionWithTombstones("feed_records", current.feedRecords, remote.feedRecords, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedVet, pVet) = mergeCollectionWithTombstones("vet_records", current.vetRecords, remote.vetRecords, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedProducts, pProducts) = mergeCollectionWithTombstones("product_records", current.productRecords, remote.productRecords, mergedTombstones, { it.id }, { it.updatedAt })
+                        val (mergedDiary, pDiary) = mergeCollectionWithTombstones("diary_notes", current.diaryNotes, remote.diaryNotes, mergedTombstones, { it.id }, { it.updatedAt })
+
+                        mergedFieldsResult = mergedFields
+                        mergedTasksResult = mergedTasks
+                        pushFields = pFields
+                        pushIrr = pIrr
+                        pushWorks = pWorks
+                        pushTreats = pTreats
+                        pushOthers = pOthers
+                        pushHarvest = pHarvest
+                        pushTasks = pTasks
+                        pushFeed = pFeed
+                        pushVet = pVet
+                        pushProducts = pProducts
+                        pushDiary = pDiary
+                        tombstonesToPush = mergedTombstones.filter { (key, ts) ->
+                            val remoteTs = remote.deletedRecords[key] ?: 0L
+                            ts > remoteTs
+                        }
+
                         current.copy(
                             fields = mergedFields,
                             irrigationRecords = mergedIrr,
@@ -610,20 +921,24 @@ class GardenViewModel(
                         )
                     }
 
+                    if (!applied || !isSessionActive(uid, sessionGen)) return@onSuccess
+
                     // Отменяем напоминания для удалённых задач и планируем для актуальных
-                    val aliveTaskIds = mergedTasks.map { it.id }.toSet()
-                    currentSnapshot.plannerTasks.filterNot { it.id in aliveTaskIds }.forEach {
+                    val aliveTaskIds = mergedTasksResult.map { it.id }.toSet()
+                    previousTasks.filterNot { it.id in aliveTaskIds }.forEach {
                         TaskReminderScheduler.cancel(getApplication(), it.id)
                     }
-                    mergedTasks.forEach { task ->
-                        val plotName = mergedFields.firstOrNull { it.id == task.fieldId }?.name
+                    mergedTasksResult.forEach { task ->
+                        val plotName = mergedFieldsResult.firstOrNull { it.id == task.fieldId }?.name
                         TaskReminderScheduler.schedule(getApplication(), task, plotName)
                     }
 
                     // 2) Двусторонняя отправка: досылаем в облако локально удалённые (tombstones) и новые/более свежие записи
                     var pushFailed = 0
                     cloudMutex.withLock {
+                        if (!isSessionActive(uid, sessionGen)) return@withLock
                         tombstonesToPush.forEach { (key, ts) ->
+                            if (!isSessionActive(uid, sessionGen)) return@withLock
                             val sep = key.indexOf(':')
                             if (sep > 0) {
                                 val col = key.substring(0, sep)
@@ -632,19 +947,20 @@ class GardenViewModel(
                                     .onFailure { pushFailed++ }
                             }
                         }
-                        pushFields.forEach { gardenRepository.saveField(uid, it).onFailure { pushFailed++ } }
-                        pushIrr.forEach { gardenRepository.saveIrrigation(uid, it).onFailure { pushFailed++ } }
-                        pushWorks.forEach { gardenRepository.saveWork(uid, it).onFailure { pushFailed++ } }
-                        pushTreats.forEach { gardenRepository.saveTreatment(uid, it).onFailure { pushFailed++ } }
-                        pushOthers.forEach { gardenRepository.saveOtherExpense(uid, it).onFailure { pushFailed++ } }
-                        pushHarvest.forEach { gardenRepository.saveHarvestSale(uid, it).onFailure { pushFailed++ } }
-                        pushTasks.forEach { gardenRepository.saveTask(uid, it).onFailure { pushFailed++ } }
-                        pushFeed.forEach { gardenRepository.saveFeed(uid, it).onFailure { pushFailed++ } }
-                        pushVet.forEach { gardenRepository.saveVet(uid, it).onFailure { pushFailed++ } }
-                        pushProducts.forEach { gardenRepository.saveProduct(uid, it).onFailure { pushFailed++ } }
-                        pushDiary.forEach { gardenRepository.saveDiaryNote(uid, it).onFailure { pushFailed++ } }
+                        pushFields.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveField(uid, it).onFailure { pushFailed++ } }
+                        pushIrr.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveIrrigation(uid, it).onFailure { pushFailed++ } }
+                        pushWorks.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveWork(uid, it).onFailure { pushFailed++ } }
+                        pushTreats.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveTreatment(uid, it).onFailure { pushFailed++ } }
+                        pushOthers.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveOtherExpense(uid, it).onFailure { pushFailed++ } }
+                        pushHarvest.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveHarvestSale(uid, it).onFailure { pushFailed++ } }
+                        pushTasks.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveTask(uid, it).onFailure { pushFailed++ } }
+                        pushFeed.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveFeed(uid, it).onFailure { pushFailed++ } }
+                        pushVet.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveVet(uid, it).onFailure { pushFailed++ } }
+                        pushProducts.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveProduct(uid, it).onFailure { pushFailed++ } }
+                        pushDiary.forEach { if (!isSessionActive(uid, sessionGen)) return@withLock; gardenRepository.saveDiaryNote(uid, it).onFailure { pushFailed++ } }
                     }
 
+                    if (!isSessionActive(uid, sessionGen)) return@onSuccess
                     _uiState.update {
                         it.copy(
                             isCloudConnected = pushFailed == 0,
@@ -657,6 +973,7 @@ class GardenViewModel(
                     }
                 }
                 .onFailure { err ->
+                    if (!isSessionActive(uid, sessionGen)) return@onFailure
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -666,7 +983,9 @@ class GardenViewModel(
                     }
                 }
             } finally {
-                _uiState.update { it.copy(isLoading = false, isSyncing = false) }
+                if (isSessionActive(uid, sessionGen)) {
+                    _uiState.update { it.copy(isLoading = false, isSyncing = false) }
+                }
             }
         }
     }
@@ -690,10 +1009,16 @@ class GardenViewModel(
     }
 
     private fun launchCloudWrite(errorLabel: String, action: suspend () -> Result<*>) {
+        val uid = authRepository.currentUserId ?: return
         if (!gardenRepository.isCloudAvailable) return
+        if (isLocalStorageBlocked()) return
+        if (!_uiState.value.accessState.canSyncWritesToCloud()) return
+        val sessionGen = sessionGeneration.get()
         viewModelScope.launch {
             cloudMutex.withLock {
+                if (!isSessionActive(uid, sessionGen)) return@withLock
                 action().onFailure { err ->
+                    if (!isSessionActive(uid, sessionGen)) return@onFailure
                     _uiState.update {
                         it.copy(
                             isCloudConnected = false,
@@ -713,10 +1038,15 @@ class GardenViewModel(
 
     private fun mergeAndSyncGuestData(uid: String, local: LocalGardenSnapshot) {
         if (!gardenRepository.isCloudAvailable) return
+        if (isLocalStorageBlocked()) return
+        if (!_uiState.value.accessState.canSyncWritesToCloud()) return
+        val sessionGen = sessionGeneration.get()
         viewModelScope.launch {
+            if (!isSessionActive(uid, sessionGen)) return@launch
             _uiState.update { it.copy(isLoading = true) }
             gardenRepository.loadAllUserData(uid)
                 .onSuccess { remote ->
+                    if (!isSessionActive(uid, sessionGen)) return@onSuccess
                     val remoteFieldIds = remote.fields.map { it.id }.toSet()
                     val remoteIrrIds = remote.irrigation.map { it.id }.toSet()
                     val remoteWorkIds = remote.works.map { it.id }.toSet()
@@ -752,6 +1082,7 @@ class GardenViewModel(
                         var ok = 0
                         var fail = 0
                         items.forEach { item ->
+                            if (!isSessionActive(uid, sessionGen)) return
                             upload(item)
                                 .onSuccess { ok++ }
                                 .onFailure { fail++ }
@@ -790,7 +1121,9 @@ class GardenViewModel(
                         null
                     }
 
+                    if (!isSessionActive(uid, sessionGen)) return@onSuccess
                     updateAndPersist { current ->
+                        if (!isSessionActive(uid, sessionGen)) return@updateAndPersist current
                         current.copy(
                             fields = mergedFields,
                             irrigationRecords = mergedIrr,
@@ -817,6 +1150,7 @@ class GardenViewModel(
                     }
                 }
                 .onFailure { err ->
+                    if (!isSessionActive(uid, sessionGen)) return@onFailure
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -828,9 +1162,21 @@ class GardenViewModel(
     }
 
     fun signOut(onDone: () -> Unit) {
+        val markerSaved = setPendingLocalClear(OP_SIGN_OUT, authRepository.currentUserId.orEmpty())
+        if (!markerSaved) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = billingText(
+                        "Не удалось подготовить безопасный выход из аккаунта (ошибка памяти телефона). Попробуйте ещё раз.",
+                        "Չհաջողվեց պատրաստել անվտանգ դուրսգալը հաշվից (հեռախոսի հիշողության սխալ)։ Փորձեք կրկին։"
+                    )
+                )
+            }
+            return
+        }
+        sessionGeneration.incrementAndGet()
         _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
         authRepository.signOut()
-        trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
         val trialState = computeTrialState()
         snapshotGeneration.incrementAndGet()
         _uiState.value = GardenUiState(
@@ -839,16 +1185,33 @@ class GardenViewModel(
             trialDaysLeft = trialState.first,
             trialExpired = trialState.second,
             userEmail = null,
-            isCloudConnected = false
+            isCloudConnected = false,
+            isLocalStorageBlocked = isLocalStorageBlocked()
         )
         viewModelScope.launch(Dispatchers.IO) {
             val clearResult = storageMutex.withLock {
                 localStorage.clear()
             }
+            val markerCleared = if (clearResult.isSuccess) {
+                clearPendingLocalClear()
+            } else {
+                setLocalStorageBlocked(true)
+                false
+            }
             kotlinx.coroutines.withContext(Dispatchers.Main) {
-                clearResult.onFailure { err ->
+                if (clearResult.isFailure || !markerCleared) {
+                    if (clearResult.isFailure) {
+                        Log.w("GardenViewModel", "Local storage clear failed on signOut", clearResult.exceptionOrNull())
+                    } else {
+                        Log.w("GardenViewModel", "Failed to clear pending_local_clear marker on signOut")
+                    }
                     _uiState.update {
-                        it.copy(errorMessage = err.message ?: "Не удалось полностью очистить локальные файлы.")
+                        it.copy(
+                            errorMessage = billingText(
+                                "Не удалось полностью очистить локальные файлы. Синхронизация нового аккаунта будет приостановлена до очистки.",
+                                "Չհաջողվեց ամբողջությամբ մաքրել տեղական ֆայլերը։ Նոր հաշվի սինխրոնացումը կդադարեցվի մինչև մաքրումը։"
+                            )
+                        )
                     }
                 }
                 onDone()
@@ -860,44 +1223,94 @@ class GardenViewModel(
         val uid = authRepository.currentUserId ?: return
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
-            val dataDeleteResult = cloudMutex.withLock { gardenRepository.deleteAllUserData(uid) }
-            if (dataDeleteResult.isFailure) {
-                val err = dataDeleteResult.exceptionOrNull()
+            val markerSaved = setPendingLocalClear(OP_DELETE_ACCOUNT, uid)
+            if (!markerSaved) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = "Не удалось удалить все данные из облака — аккаунт сохранён, чтобы вы могли повторить удаление: ${err?.message ?: ""}"
+                        errorMessage = billingText(
+                            "Не удалось подготовить безопасное удаление аккаунта (ошибка памяти телефона). Аккаунт не удалён, попробуйте ещё раз.",
+                            "Չհաջողվեց պատրաստել հաշվի անվտանգ ջնջումը (հեռախոսի հիշողության սխալ)։ Հաշիվը չի ջնջվել, փորձեք կրկին։"
+                        )
                     )
                 }
                 return@launch
             }
-            authRepository.deleteAccount()
+            // Маркер уже надёжно записан: инвалидируем все синхронизации,
+            // начатые до попытки удаления, даже если сервер позже откажет.
+            sessionGeneration.incrementAndGet()
+            _uiState.update { it.copy(isSyncing = false) }
+            val deleteResult = cloudMutex.withLock {
+                accessRepository.deleteAccountAndData(uid)
+            }
+            deleteResult
                 .onSuccess {
-                    accessRepository.clearLocalCache(uid)
+                    sessionGeneration.incrementAndGet()
                     _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
                     snapshotGeneration.incrementAndGet()
                     val clearResult = storageMutex.withLock {
                         localStorage.clear()
                     }
+                    val markerCleared = if (clearResult.isSuccess) {
+                        clearPendingLocalClear()
+                    } else {
+                        setLocalStorageBlocked(true)
+                        Log.w("GardenViewModel", "Local storage clear failed on deleteAccount", clearResult.exceptionOrNull())
+                        false
+                    }
+                    authRepository.signOut()
+                    val trialState = computeTrialState()
                     _uiState.value = GardenUiState(
                         isSignedIn = false,
+                        isGuestMode = false,
+                        trialDaysLeft = trialState.first,
+                        trialExpired = trialState.second,
                         userEmail = null,
                         isCloudConnected = false,
-                        errorMessage = clearResult.exceptionOrNull()?.message
+                        isLocalStorageBlocked = isLocalStorageBlocked(),
+                        errorMessage = if (clearResult.isFailure || !markerCleared) {
+                            billingText(
+                                "Аккаунт удалён, но не удалось полностью очистить локальные файлы. Синхронизация нового аккаунта будет приостановлена до очистки.",
+                                "Հաշիվը ջնջված է, բայց չհաջողվեց ամբողջությամբ մաքրել տեղական ֆայլերը։ Նոր հաշվի սինխրոնացումը կդադարեցվի մինչև մաքրումը։"
+                            )
+                        } else null
                     )
                     onDone()
                 }
                 .onFailure { err ->
-                    val message = if (err is FirebaseAuthRecentLoginRequiredException) {
-                        "Данные из облака удалены, но для удаления самого аккаунта требуется повторный вход. Выйдите, войдите снова и нажмите «Удалить аккаунт» ещё раз."
+                    Log.w("GardenViewModel", "Server deleteAccountAndData failed", err)
+                    if (isDefiniteDeleteRefusal(err)) {
+                        val markerCleared = clearPendingLocalClear()
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = if (markerCleared) {
+                                    billingText(
+                                        "Не удалось удалить аккаунт и данные в облаке — попробуйте ещё раз: ${err.localizedMessage ?: "отказ сервера"}",
+                                        "Չհաջողվեց ջնջել հաշիվն ու տվյալները ամպում՝ փորձեք կրկին. ${err.localizedMessage ?: "սերվերի մերժում"}"
+                                    )
+                                } else {
+                                    setLocalStorageBlocked(true)
+                                    billingText(
+                                        "Удаление отклонено сервером, но не удалось обновить состояние локального хранилища. Данные сохранены в режиме чтения — перезапустите приложение.",
+                                        "Ջնջումը մերժվեց սերվերի կողմից, բայց չհաջողվեց թարմացնել տեղական պահեստի կարգավիճակը։ Տվյալները պահպանված են միայն դիտման ռեժիմում․ վերագործարկեք հավելվածը։"
+                                    )
+                                }
+                            )
+                        }
                     } else {
-                        "Не удалось удалить аккаунт (попробуйте выйти, войти снова и повторить): ${err.message ?: ""}"
-                    }
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = message
-                        )
+                        // Неопределённый/сетевой результат: сервер мог уже удалить аккаунт — сохраняем маркер до безопасной очистки.
+                        setLocalStorageBlocked(true)
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isSyncing = false,
+                                errorMessage = billingText(
+                                    "Не удалось подтвердить удаление аккаунта из-за сбоя связи. Редактирование и синхронизация приостановлены — проверьте интернет и перезапустите приложение.",
+                                    "Կապի խափանման պատճառով չհաջողվեց հաստատել հաշվի ջնջումը։ Խմբագրումն ու սինխրոնացումը դադարեցված են․ ստուգեք ինտերնետը և վերագործարկեք հավելվածը։"
+                                )
+                            )
+                        }
                     }
                 }
         }
@@ -947,14 +1360,49 @@ class GardenViewModel(
      * при этом просмотр, экспорт отчётов и удаление аккаунта остаются доступны.
      */
     private fun ensureCanEdit(): Boolean {
-        if (_uiState.value.isReadOnly) {
+        if (isLocalStorageBlocked()) {
             _uiState.update {
                 it.copy(
-                    showPurchaseDialog = true,
-                    errorMessage = "Режим только просмотра: продлите доступ, чтобы изменять записи."
+                    errorMessage = billingText(
+                        "Редактирование временно заблокировано: не завершена очистка локальных данных предыдущего аккаунта. Перезапустите приложение.",
+                        "Խմբագրումը ժամանակավորապես արգելափակված է՝ նախորդ հաշվի տեղական տվյալների մաքրումը չի ավարտվել։ Վերագործարկեք հավելվածը։"
+                    )
                 )
             }
             return false
+        }
+        val state = _uiState.value
+        if (state.isSignedIn && !state.accessState.canEditData()) {
+            _uiState.update {
+                it.copy(
+                    showPurchaseDialog = true,
+                    errorMessage = billingText(
+                        "Режим только просмотра: продлите доступ, чтобы изменять записи.",
+                        "Միայն դիտման ռեժիմ՝ երկարաձգեք մուտքը գրառումները փոփոխելու համար։"
+                    )
+                )
+            }
+            return false
+        }
+        if (!state.isSignedIn) {
+            val (daysLeft, expired) = computeTrialState()
+            if (expired || state.trialExpired) {
+                trialPrefs.edit().putBoolean(KEY_GUEST_ACTIVE, false).apply()
+                _uiState.update {
+                    it.copy(
+                        isGuestMode = false,
+                        trialDaysLeft = 0,
+                        trialExpired = true,
+                        errorMessage = billingText(
+                            "Демо-режим (7 дней) завершён. Ваши записи сохранены — войдите в Google, чтобы продолжить редактирование.",
+                            "Դեմո ռեժիմը (7 օր) ավարտված է։ Ձեր գրառումները պահպանված են․ մուտք գործեք Google հաշիվ՝ խմբագրումը շարունակելու համար։"
+                        )
+                    )
+                }
+                return false
+            } else if (daysLeft != state.trialDaysLeft) {
+                _uiState.update { it.copy(trialDaysLeft = daysLeft) }
+            }
         }
         return true
     }
@@ -1467,5 +1915,10 @@ class GardenViewModel(
 
 private const val KEY_TRIAL_START_MS = "trial_start_ms"
 private const val KEY_GUEST_ACTIVE = "guest_active"
+private const val KEY_PENDING_LOCAL_CLEAR = "pending_local_clear"
+private const val KEY_PENDING_CLEAR_OP = "pending_clear_op"
+private const val KEY_PENDING_CLEAR_UID = "pending_clear_uid"
+private const val OP_SIGN_OUT = "SIGN_OUT"
+private const val OP_DELETE_ACCOUNT = "DELETE_ACCOUNT"
 private const val TRIAL_DAYS = 7
 private const val DAY_MS = 24L * 60L * 60L * 1000L

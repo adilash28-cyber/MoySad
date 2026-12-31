@@ -53,24 +53,6 @@ class GardenRepository {
     private fun userDoc(uid: String) =
         (firestore ?: error("Cloud Firestore не настроен.")).collection("users").document(uid)
 
-    suspend fun ensureUserProfile(uid: String): Result<Unit> = runCatching {
-        val ref = userDoc(uid)
-        val snap = ref.get().await()
-        val now = System.currentTimeMillis()
-        if (!snap.exists()) {
-            ref.set(
-                mapOf(
-                    "uid" to uid,
-                    "createdAt" to now,
-                    "updatedAt" to now,
-                    "schemaVersion" to Field.CURRENT_SCHEMA_VERSION
-                ),
-                SetOptions.merge()
-            ).await()
-        } else {
-            ref.set(mapOf("updatedAt" to now), SetOptions.merge()).await()
-        }
-    }
 
     suspend fun loadAllUserData(uid: String): Result<LocalGardenSnapshot> = runCatching {
         val doc = userDoc(uid)

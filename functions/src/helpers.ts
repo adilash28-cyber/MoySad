@@ -338,51 +338,6 @@ export function computeNextAckRetryDelayMs(retryCount: number): number {
   return Math.min(24 * hourMs, Math.pow(2, step - 1) * hourMs);
 }
 
-/**
- * Единая серверная проверка активного доступа и отсутствия блокировки удаления
- * (зеркалит isNotDeleting + isActiveAccess из firestore.rules).
- */
-export function evaluateFieldOperationAccess(
-  deletionLock: { status?: string } | null | undefined,
-  access: {
-    accessStatus?: string;
-    accessEndsAt?: { toMillis: () => number } | null;
-    isComplimentary?: boolean;
-  } | null | undefined,
-  nowMs: number
-): { allowed: boolean; code?: "failed-precondition" | "permission-denied"; message?: string } {
-  if (isAccountLockedForDeletion(deletionLock)) {
-    return {
-      allowed: false,
-      code: "failed-precondition",
-      message: "Account is being deleted or already deleted.",
-    };
-  }
-  if (!access) {
-    return {
-      allowed: false,
-      code: "permission-denied",
-      message: "Active access is required for field operations.",
-    };
-  }
-  const isComplimentary = access.isComplimentary === true;
-  const isActiveStatus =
-    access.accessStatus === "TRIAL_ACCOUNT" || access.accessStatus === "PAID_ACTIVE";
-  const notExpired =
-    access.accessEndsAt !== null &&
-    access.accessEndsAt !== undefined &&
-    typeof access.accessEndsAt.toMillis === "function" &&
-    nowMs < access.accessEndsAt.toMillis();
-
-  if (!isComplimentary && !(isActiveStatus && notExpired)) {
-    return {
-      allowed: false,
-      code: "permission-denied",
-      message: "Active access is required for field operations.",
-    };
-  }
-  return { allowed: true };
-}
 
 export function evaluateRtdnDecision(
   existing: { status?: RtdnMessageStatus; finalized?: boolean; processingStartedAtMs?: number } | null,
