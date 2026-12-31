@@ -1,6 +1,12 @@
 package com.adilfarm.app.ui.viewmodel
 
 import android.app.Application
+import android.app.Activity
+import com.adilfarm.app.data.billing.AccessRepository
+import com.adilfarm.app.data.billing.PlayBillingManager
+import com.adilfarm.app.domain.model.AccessState
+import com.adilfarm.app.domain.model.AccessStatus
+import com.android.billingclient.api.Purchase
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,8 +68,16 @@ data class GardenUiState(
     val trialExpired: Boolean = false,
     val userEmail: String? = null,
     val errorMessage: String? = null,
-    val isCloudConnected: Boolean = false
+    val isCloudConnected: Boolean = false,
+    val accessState: AccessState = AccessState(),
+    val localizedAnnualPrice: String? = null,
+    val showPurchaseDialog: Boolean = false,
+    val showSevenDayReminderDialog: Boolean = false,
+    val isBillingBusy: Boolean = false
 ) {
+    val isReadOnly: Boolean
+        get() = isSignedIn && accessState.status == AccessStatus.READ_ONLY
+
     val canCreateMoreFields: Boolean
         get() = true
 
@@ -220,6 +234,8 @@ class GardenViewModel(
     private val snapshotGeneration = AtomicLong(0L)
     private val authRepository = AuthRepository()
     private val gardenRepository = GardenRepository()
+    private val accessRepository = AccessRepository(application.applicationContext)
+    private val playBillingManager = PlayBillingManager(application.applicationContext)
     private val trialPrefs = application.applicationContext.getSharedPreferences(
         "adil_farm_trial",
         Context.MODE_PRIVATE
@@ -256,9 +272,164 @@ class GardenViewModel(
                 isCloudConnected = gardenRepository.isCloudAvailable && uid != null
             )
         }
+        observeBilling()
+        if (uid != null) {
+            _uiState.update { it.copy(accessState = accessRepository.loadCachedState(uid)) }
+            refreshAccess(uid)
+        }
         if (uid != null && gardenRepository.isCloudAvailable) {
             syncFromCloud(uid)
         }
+    }
+
+    private fun observeBilling() {
+        viewModelScope.launch {
+            playBillingManager.localizedPrice.collect { price ->
+                _uiState.update { it.copy(localizedAnnualPrice = price) }
+            }
+        }
+        viewModelScope.launch {
+            playBillingManager.events.collect { event ->
+                when (event) {
+                    is PlayBillingManager.BillingEvent.PurchaseTokenReady -> {
+                        val uid = authRepository.currentUserId ?: return@collect
+                        val pkg = getApplication<Application>().packageName
+                        _uiState.update { it.copy(isBillingBusy = true) }
+                        val res = accessRepository.verifyPurchase(uid, event.purchase.purchaseToken, pkg)
+                        res.onSuccess { updated ->
+                            _uiState.update {
+                                it.copy(
+                                    accessState = updated,
+                                    isBillingBusy = false,
+                                    showPurchaseDialog = false
+                                )
+                            }
+                        }.onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    isBillingBusy = false,
+                                    errorMessage = "Не удалось подтвердить покупку: ${err.localizedMessage ?: "ошибка сервера"}"
+                                )
+                            }
+                        }
+                    }
+                    is PlayBillingManager.BillingEvent.PurchasePending -> {
+                        _uiState.update {
+                            it.copy(
+                                isBillingBusy = false,
+                                errorMessage = "Платёж обрабатывается Google Play. Доступ откроется после подтверждения."
+                            )
+                        }
+                    }
+                    PlayBillingManager.BillingEvent.UserCanceled -> {
+                        _uiState.update { it.copy(isBillingBusy = false) }
+                    }
+                    is PlayBillingManager.BillingEvent.Error -> {
+                        _uiState.update { it.copy(isBillingBusy = false, errorMessage = event.message) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshAccess(uid: String? = authRepository.currentUserId) {
+        val targetUid = uid ?: return
+        viewModelScope.launch {
+            val fresh = accessRepository.refreshAccessFromServer(targetUid)
+            _uiState.update {
+                it.copy(
+                    accessState = fresh,
+                    showSevenDayReminderDialog = fresh.shouldShowSevenDayReminder()
+                )
+            }
+        }
+    }
+
+    fun openPurchaseDialog() {
+        _uiState.update { it.copy(showPurchaseDialog = true) }
+        viewModelScope.launch {
+            playBillingManager.loadAnnualProduct()
+        }
+    }
+
+    fun dismissPurchaseDialog() {
+        _uiState.update { it.copy(showPurchaseDialog = false) }
+    }
+
+    fun dismissSevenDayReminder() {
+        val uid = authRepository.currentUserId
+        val endsAt = _uiState.value.accessState.accessEndsAtMs
+        if (uid != null && endsAt != null) {
+            accessRepository.markSevenDayReminderShown(uid, endsAt)
+        }
+        _uiState.update { it.copy(showSevenDayReminderDialog = false) }
+    }
+
+    fun startAnnualPurchase(activity: Activity) {
+        val uid = authRepository.currentUserId ?: run {
+            _uiState.update { it.copy(errorMessage = "Сначала войдите в аккаунт Google.") }
+            return
+        }
+        val obfuscatedId = AccessRepository.computeObfuscatedAccountId(uid)
+        val launched = playBillingManager.launchAnnualPurchase(activity, obfuscatedId)
+        if (!launched) {
+            _uiState.update { it.copy(errorMessage = "Не удалось открыть оплату Google Play. Попробуйте позже.") }
+        }
+    }
+
+    fun restorePurchases() {
+        val uid = authRepository.currentUserId ?: run {
+            _uiState.update { it.copy(errorMessage = "Сначала войдите в аккаунт Google.") }
+            return
+        }
+        val pkg = getApplication<Application>().packageName
+        _uiState.update { it.copy(isBillingBusy = true) }
+        viewModelScope.launch {
+            when (val result = playBillingManager.queryActivePurchases()) {
+                is PlayBillingManager.QueryPurchasesResult.Success -> {
+                    val active = result.purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                    if (active.isEmpty()) {
+                        _uiState.update {
+                            it.copy(
+                                isBillingBusy = false,
+                                errorMessage = "Активная покупка в Google Play не найдена."
+                            )
+                        }
+                        return@launch
+                    }
+                    var latestState: AccessState? = null
+                    var lastError: Throwable? = null
+                    for (purchase in active) {
+                        val res = accessRepository.restorePurchase(uid, purchase.purchaseToken, pkg)
+                        res.onSuccess { latestState = it }.onFailure { lastError = it }
+                    }
+                    if (latestState != null) {
+                        _uiState.update {
+                            it.copy(
+                                accessState = latestState!!,
+                                isBillingBusy = false,
+                                showPurchaseDialog = false
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isBillingBusy = false,
+                                errorMessage = "Не удалось восстановить покупку: ${lastError?.localizedMessage ?: "ошибка сервера"}"
+                            )
+                        }
+                    }
+                }
+                is PlayBillingManager.QueryPurchasesResult.Error -> {
+                    _uiState.update { it.copy(isBillingBusy = false, errorMessage = result.debugMessage) }
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        playBillingManager.endConnection()
+        super.onCleared()
     }
 
     private fun computeTrialState(): Pair<Int, Boolean> {
@@ -702,6 +873,7 @@ class GardenViewModel(
             }
             authRepository.deleteAccount()
                 .onSuccess {
+                    accessRepository.clearLocalCache(uid)
                     _uiState.value.plannerTasks.forEach { TaskReminderScheduler.cancel(getApplication(), it.id) }
                     snapshotGeneration.incrementAndGet()
                     val clearResult = storageMutex.withLock {
