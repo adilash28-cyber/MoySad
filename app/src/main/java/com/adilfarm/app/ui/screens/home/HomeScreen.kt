@@ -288,6 +288,13 @@ fun HomeScreen(
                 }
             }
 
+            if (uiState.isReadOnly) {
+                ReadOnlyBanner(
+                    onRenewClick = onOpenSubscription,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -762,7 +769,7 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Подписка и доступ",
+                                text = if (currentLang == AppLanguage.HY) "Բաժանորդագրություն և մուտք" else "Подписка и доступ",
                                 fontWeight = FontWeight.SemiBold,
                                 color = DarkGreen,
                                 maxLines = 1,
