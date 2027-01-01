@@ -1,8 +1,11 @@
 name: Generate functions package-lock.json
 
 on:
-  workflow_dispatch:
-
+  push:
+    branches: [ "v74-build" ]
+    paths:
+      - ".github/workflows/generate-package-lock.yml"
+      - "functions/package.json"
 jobs:
   lockfile:
     runs-on: ubuntu-latest
