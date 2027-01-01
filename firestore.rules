@@ -36,19 +36,32 @@ service cloud.firestore {
         && (isComplimentary || (statusActive && notExpired));
     }
 
-    // Дочерние коллекции, связанные с конкретным участком по полю fieldId.
-    function isFieldChildCollection(collectionName) {
+    // Дочерние коллекции, где fieldId строго обязателен (A-02b).
+    function isRequiredFieldChildCollection(collectionName) {
       return collectionName in [
         'irrigation',
         'works',
         'treatments',
         'other_expenses',
         'sales',
-        'tasks',
         'feed_records',
         'vet_records',
         'product_records'
       ];
+    }
+
+    // Все дочерние коллекции, связанные с участком (включая tasks с необязательным fieldId).
+    function isFieldChildCollection(collectionName) {
+      return isRequiredFieldChildCollection(collectionName) || collectionName == 'tasks';
+    }
+
+    // Валидация fieldId (A-02b): обязателен и непустой для дочерних коллекций хозяйства;
+    // для tasks может отсутствовать или быть null (глобальная задача).
+    function hasValidFieldId(collectionName, data) {
+      let hasNonEmptyFieldId = data.keys().hasAll(['fieldId']) && data.fieldId is string && data.fieldId.size() > 0;
+      return isRequiredFieldChildCollection(collectionName)
+        ? hasNonEmptyFieldId
+        : (!data.keys().hasAll(['fieldId']) || data.fieldId == null || hasNonEmptyFieldId);
     }
 
     // Проверка блокировки удаления участка (A-02): защищает от появления сиротских записей
@@ -102,11 +115,15 @@ service cloud.firestore {
       allow create, update: if isOwner(userId)
         && isActiveAccess(userId)
         && isWritableFarmCollection(collectionName)
-        && (!isFieldChildCollection(collectionName) || isFieldNotDeleting(userId, request.resource.data))
+        && (!isFieldChildCollection(collectionName) || (
+          hasValidFieldId(collectionName, request.resource.data)
+          && isFieldNotDeleting(userId, request.resource.data)
+        ))
         && (collectionName != 'fields' || !exists(/databases/$(database)/documents/users/$(userId)/field_deletion_locks/$(docId)));
       allow delete: if isOwner(userId)
         && isActiveAccess(userId)
-        && isWritableFarmCollection(collectionName);
+        && isWritableFarmCollection(collectionName)
+        && (collectionName != 'fields' || exists(/databases/$(database)/documents/users/$(userId)/field_deletion_locks/$(docId)));
     }
 
     // Корневой документ пользователя: чтение только владельцу, запись клиентом запрещена.

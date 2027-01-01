@@ -1225,7 +1225,8 @@ class GardenViewModel(
             trialExpired = trialState.second,
             userEmail = null,
             isCloudConnected = false,
-            isLocalStorageBlocked = isLocalStorageBlocked()
+            isLocalStorageBlocked = isLocalStorageBlocked(),
+            isLocalStorageCorrupted = localStorageCorrupted
         )
         viewModelScope.launch(Dispatchers.IO) {
             val clearResult = storageMutex.withLock {
@@ -1242,6 +1243,12 @@ class GardenViewModel(
                 false
             }
             kotlinx.coroutines.withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(
+                        isLocalStorageBlocked = isLocalStorageBlocked(),
+                        isLocalStorageCorrupted = localStorageCorrupted
+                    )
+                }
                 if (clearResult.isFailure || !markerCleared) {
                     if (clearResult.isFailure) {
                         Log.w("GardenViewModel", "Local storage clear failed on signOut", clearResult.exceptionOrNull())
@@ -1315,6 +1322,7 @@ class GardenViewModel(
                         userEmail = null,
                         isCloudConnected = false,
                         isLocalStorageBlocked = isLocalStorageBlocked(),
+                        isLocalStorageCorrupted = localStorageCorrupted,
                         errorMessage = if (clearResult.isFailure || !markerCleared) {
                             billingText(
                                 "Аккаунт удалён, но не удалось полностью очистить локальные файлы. Синхронизация нового аккаунта будет приостановлена до очистки.",
