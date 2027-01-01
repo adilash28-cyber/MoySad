@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.adilfarm.app.data.local.LocalGardenSnapshot
 import com.adilfarm.app.data.local.LocalGardenStorage
+import com.adilfarm.app.data.local.LocalLoadResult
 import com.adilfarm.app.data.repository.AuthRepository
 import com.adilfarm.app.data.repository.GardenRepository
 import com.adilfarm.app.domain.model.DiaryNote
@@ -77,7 +78,8 @@ data class GardenUiState(
     val showPurchaseDialog: Boolean = false,
     val showSevenDayReminderDialog: Boolean = false,
     val isBillingBusy: Boolean = false,
-    val isLocalStorageBlocked: Boolean = false
+    val isLocalStorageBlocked: Boolean = false,
+    val isLocalStorageCorrupted: Boolean = false
 ) {
     val isReadOnly: Boolean
         get() = isLocalStorageBlocked || (isSignedIn && !accessState.canEditData()) || (!isSignedIn && trialExpired)
@@ -240,6 +242,8 @@ class GardenViewModel(
     private val sessionGeneration = AtomicLong(0L)
     @Volatile
     private var localStorageBlocked: Boolean = false
+    @Volatile
+    private var localStorageCorrupted: Boolean = false
 
     private fun isSessionActive(uid: String, sessionGen: Long): Boolean {
         return !isLocalStorageBlocked() &&
@@ -280,7 +284,20 @@ class GardenViewModel(
                     "Обнаружена незавершённая попытка удаления аккаунта. Ваши локальные данные сохранены, но редактирование и синхронизация временно заблокированы.",
                     "Հայտնաբերվել է հաշվի ջնջման անավարտ փորձ։ Ձեր տեղական տվյալները պահպանված են, բայց խմբագրումն ու սինխրոնացումը ժամանակավորապես արգելափակված են։"
                 )
-                localStorage.load()
+                when (val loadRes = localStorage.loadResult()) {
+                    is LocalLoadResult.Success -> loadRes.snapshot
+                    LocalLoadResult.Empty -> LocalGardenSnapshot()
+                    is LocalLoadResult.Corrupted -> {
+                        localStorageCorrupted = true
+                        setLocalStorageBlocked(true)
+                        Log.e("GardenViewModel", "Corrupted local storage files detected (unresolved delete)", loadRes.cause)
+                        initWarning = billingText(
+                            "Обнаружено повреждение локального файла данных. Файлы сохранены без перезаписи; редактирование и синхронизация заблокированы до восстановления или выхода из аккаунта.",
+                            "Հայտնաբերվել է տեղական տվյալների ֆայլի վնասում։ Ֆայլերը պահպանված են առանց վերագրելու․ խմբագրումն ու սինխրոնացումը արգելափակված են մինչև վերականգնումը կամ հաշվից դուրս գալը։"
+                        )
+                        LocalGardenSnapshot()
+                    }
+                }
             } else {
                 val cleared = localStorage.clear().isSuccess
                 val markerCleared = if (cleared) clearPendingLocalClear() else false
@@ -294,7 +311,20 @@ class GardenViewModel(
                 LocalGardenSnapshot()
             }
         } else {
-            localStorage.load()
+            when (val loadRes = localStorage.loadResult()) {
+                is LocalLoadResult.Success -> loadRes.snapshot
+                LocalLoadResult.Empty -> LocalGardenSnapshot()
+                is LocalLoadResult.Corrupted -> {
+                    localStorageCorrupted = true
+                    setLocalStorageBlocked(true)
+                    Log.e("GardenViewModel", "Corrupted local storage files detected", loadRes.cause)
+                    initWarning = billingText(
+                        "Не удалось прочитать локальные данные — файлы повреждены. Они сохранены без перезаписи; запись и синхронизация заблокированы, чтобы не потерять данные.",
+                        "Չհաջողվեց կարդալ տեղական տվյալները՝ ֆայլերը վնասված են։ Դրանք պահպանված են առանց վերագրելու․ գրանցումն ու սինխրոնացումը արգելափակված են՝ տվյալները չկորցնելու համար։"
+                    )
+                    LocalGardenSnapshot()
+                }
+            }
         }
         val trialState = computeTrialState()
         val guestActive = uid == null && trialPrefs.getBoolean(KEY_GUEST_ACTIVE, false) && !trialState.second
@@ -320,6 +350,7 @@ class GardenViewModel(
                 userEmail = authRepository.currentUserEmail,
                 isCloudConnected = gardenRepository.isCloudAvailable && uid != null,
                 isLocalStorageBlocked = localStorageBlocked,
+                isLocalStorageCorrupted = localStorageCorrupted,
                 errorMessage = initWarning ?: it.errorMessage
             )
         }
@@ -797,6 +828,7 @@ class GardenViewModel(
     }
 
     private suspend fun ensureLocalStorageClean(): Boolean {
+        if (localStorageCorrupted) return false
         if (!isLocalStorageBlocked()) return true
         val uid = authRepository.currentUserId
         val pendingOp = trialPrefs.getString(KEY_PENDING_CLEAR_OP, "").orEmpty()
@@ -824,10 +856,17 @@ class GardenViewModel(
                 } else {
                     _uiState.update {
                         it.copy(
-                            errorMessage = billingText(
-                                "Синхронизация приостановлена: не удалось очистить локальные данные предыдущего аккаунта.",
-                                "Սինխրոնացումը դադարեցված է՝ չհաջողվեց մաքրել նախորդ հաշվի տեղական տվյալները։"
-                            )
+                            errorMessage = if (localStorageCorrupted) {
+                                billingText(
+                                    "Синхронизация заблокирована: локальные файлы данных повреждены и сохранены без перезаписи.",
+                                    "Սինխրոնացումն արգելափակված է՝ տեղական տվյալների ֆայլերը վնասված են և պահպանված են առանց վերագրելու։"
+                                )
+                            } else {
+                                billingText(
+                                    "Синхронизация приостановлена: не удалось очистить локальные данные предыдущего аккаунта.",
+                                    "Սինխրոնացումը դադարեցված է՝ չհաջողվեց մաքրել նախորդ հաշվի տեղական տվյալները։"
+                                )
+                            }
                         )
                     }
                 }
@@ -1192,7 +1231,11 @@ class GardenViewModel(
             val clearResult = storageMutex.withLock {
                 localStorage.clear()
             }
+            gardenRepository.clearLocalCache().onFailure { err ->
+                Log.w("GardenViewModel", "Firestore cache clear failed on signOut", err)
+            }
             val markerCleared = if (clearResult.isSuccess) {
+                localStorageCorrupted = false
                 clearPendingLocalClear()
             } else {
                 setLocalStorageBlocked(true)
@@ -1251,7 +1294,11 @@ class GardenViewModel(
                     val clearResult = storageMutex.withLock {
                         localStorage.clear()
                     }
+                    gardenRepository.clearLocalCache().onFailure { err ->
+                        Log.w("GardenViewModel", "Firestore cache clear failed on deleteAccount", err)
+                    }
                     val markerCleared = if (clearResult.isSuccess) {
+                        localStorageCorrupted = false
                         clearPendingLocalClear()
                     } else {
                         setLocalStorageBlocked(true)
@@ -1317,6 +1364,7 @@ class GardenViewModel(
     }
 
     private fun persistLocal(state: GardenUiState) {
+        if (localStorageCorrupted) return
         val snapshot = LocalGardenSnapshot(
             fields = state.fields,
             irrigation = state.irrigationRecords,
@@ -1334,6 +1382,7 @@ class GardenViewModel(
         val generation = snapshotGeneration.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
             storageMutex.withLock {
+                if (localStorageCorrupted) return@withLock
                 if (generation < snapshotGeneration.get()) return@withLock
                 runCatching { localStorage.save(snapshot) }
                     .onFailure { err ->
@@ -1363,10 +1412,17 @@ class GardenViewModel(
         if (isLocalStorageBlocked()) {
             _uiState.update {
                 it.copy(
-                    errorMessage = billingText(
-                        "Редактирование временно заблокировано: не завершена очистка локальных данных предыдущего аккаунта. Перезапустите приложение.",
-                        "Խմբագրումը ժամանակավորապես արգելափակված է՝ նախորդ հաշվի տեղական տվյալների մաքրումը չի ավարտվել։ Վերագործարկեք հավելվածը։"
-                    )
+                    errorMessage = if (localStorageCorrupted) {
+                        billingText(
+                            "Редактирование заблокировано: локальные файлы данных повреждены и сохранены без перезаписи.",
+                            "Խմբագրումն արգելափակված է՝ տեղական տվյալների ֆայլերը վնասված են և պահպանված են առանց վերագրելու։"
+                        )
+                    } else {
+                        billingText(
+                            "Редактирование временно заблокировано: не завершена очистка локальных данных предыдущего аккаунта. Перезапустите приложение.",
+                            "Խմբագրումը ժամանակավորապես արգելափակված է՝ նախորդ հաշվի տեղական տվյալների մաքրումը չի ավարտվել։ Վերագործարկեք հավելվածը։"
+                        )
+                    }
                 )
             }
             return false

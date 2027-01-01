@@ -28,6 +28,7 @@ export const FARM_DATA_COLLECTIONS = [
   "product_records",
   "diary_notes",
   "deleted_records",
+  "field_deletion_locks",
 ] as const;
 
 export const TRIAL_DURATION_DAYS = 90;

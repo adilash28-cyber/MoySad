@@ -38,6 +38,12 @@ data class LocalGardenSnapshot(
     val deletedRecords: Map<String, Long> = emptyMap()
 )
 
+sealed class LocalLoadResult {
+    data class Success(val snapshot: LocalGardenSnapshot) : LocalLoadResult()
+    data object Empty : LocalLoadResult()
+    data class Corrupted(val cause: Throwable?) : LocalLoadResult()
+}
+
 /**
  * Локальное сохранение данных в JSON-файл внутри памяти приложения,
  * чтобы записи не пропадали после перезапуска (до подключения Cloud Firestore).
@@ -60,23 +66,44 @@ class LocalGardenStorage(context: Context) {
     }
 
     @Synchronized
-    fun load(): LocalGardenSnapshot {
-        if (file.exists() || File(file.path + ".bak").exists()) {
+    fun loadResult(): LocalLoadResult {
+        val hasPrimary = file.exists() || File(file.path + ".bak").exists()
+        val hasBackup = backupFile.exists()
+        if (!hasPrimary && !hasBackup) {
+            return LocalLoadResult.Empty
+        }
+        var lastError: Throwable? = null
+        if (hasPrimary) {
             runCatching {
                 val json = atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
                 parseSnapshotJson(json)
-            }.onSuccess { return it }
+            }.onSuccess {
+                return LocalLoadResult.Success(it)
+            }.onFailure {
+                lastError = it
+            }
         }
-        if (backupFile.exists()) {
+        if (hasBackup) {
             runCatching {
                 val backupBytes = backupFile.readBytes()
                 val parsed = parseSnapshotJson(backupBytes.toString(Charsets.UTF_8))
                 // Восстанавливаем основной файл сразу, чтобы следующее сохранение не перетёрло рабочую копию повреждённым файлом
                 runCatching { writePrimaryAtomic(backupBytes) }
                 parsed
-            }.onSuccess { return it }
+            }.onSuccess {
+                return LocalLoadResult.Success(it)
+            }.onFailure {
+                lastError = it
+            }
         }
-        return LocalGardenSnapshot()
+        return LocalLoadResult.Corrupted(lastError)
+    }
+
+    @Synchronized
+    fun load(): LocalGardenSnapshot = when (val result = loadResult()) {
+        is LocalLoadResult.Success -> result.snapshot
+        LocalLoadResult.Empty -> LocalGardenSnapshot()
+        is LocalLoadResult.Corrupted -> LocalGardenSnapshot()
     }
 
     /**

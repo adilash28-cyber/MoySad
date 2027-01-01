@@ -97,6 +97,7 @@ import com.adilfarm.app.ui.theme.PrimaryGreen
 import com.adilfarm.app.ui.theme.PrimaryText
 import com.adilfarm.app.ui.theme.SecondaryText
 import com.adilfarm.app.ui.theme.SurfaceWhite
+import com.adilfarm.app.ui.components.LocalStorageCorruptedBanner
 import com.adilfarm.app.ui.components.ReadOnlyBanner
 import com.adilfarm.app.ui.viewmodel.GardenUiState
 import java.time.LocalDate
@@ -288,7 +289,11 @@ fun HomeScreen(
                 }
             }
 
-            if (uiState.isReadOnly) {
+            if (uiState.isLocalStorageCorrupted) {
+                LocalStorageCorruptedBanner(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            } else if (uiState.isReadOnly) {
                 ReadOnlyBanner(
                     onRenewClick = onOpenSubscription,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)

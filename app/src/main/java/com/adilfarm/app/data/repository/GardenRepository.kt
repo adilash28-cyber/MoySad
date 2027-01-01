@@ -153,28 +153,43 @@ class GardenRepository {
     ): Result<Unit> = runCatching {
         val db = firestore ?: error("Cloud Firestore не настроен.")
         val userRef = userDoc(uid)
-        val ops = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, String>>()
-
+        // Сначала выставляем серверную блокировку удаления участка (A-02),
+        // чтобы Firestore Rules сразу запретили создание новых дочерних записей для этого fieldId.
+        userRef.collection("field_deletion_locks")
+            .document(fieldId)
+            .set(
+                mapOf(
+                    "fieldId" to fieldId,
+                    "status" to "DELETING",
+                    "startedAt" to deletedAtMs
+                ),
+                SetOptions.merge()
+            )
+            .await()
         fieldChildCollections.forEach { col ->
-            val snap = userRef.collection(col)
-                .whereEqualTo("fieldId", fieldId)
-                .get()
-                .await()
-            snap.documents.forEach { d ->
-                ops.add(d.reference to "$col:${d.id}")
+            while (true) {
+                val snap = userRef.collection(col)
+                    .whereEqualTo("fieldId", fieldId)
+                    .limit(200)
+                    .get()
+                    .await()
+                if (snap.isEmpty) break
+                val batch = db.batch()
+                snap.documents.forEach { d ->
+                    val key = "$col:${d.id}"
+                    val tombRef = tombstoneDoc(uid, key)
+                    batch.set(tombRef, mapOf("key" to key, "deletedAt" to deletedAtMs), SetOptions.merge())
+                    batch.delete(d.reference)
+                }
+                batch.commit().await()
+                if (snap.size() < 200) break
             }
         }
-        ops.add(userRef.collection("fields").document(fieldId) to "fields:$fieldId")
-
-        ops.chunked(200).forEach { chunk ->
-            val batch = db.batch()
-            chunk.forEach { (docRef, key) ->
-                val tombRef = tombstoneDoc(uid, key)
-                batch.set(tombRef, mapOf("key" to key, "deletedAt" to deletedAtMs), SetOptions.merge())
-                batch.delete(docRef)
-            }
-            batch.commit().await()
-        }
+        val fieldKey = "fields:$fieldId"
+        val fieldBatch = db.batch()
+        fieldBatch.set(tombstoneDoc(uid, fieldKey), mapOf("key" to fieldKey, "deletedAt" to deletedAtMs), SetOptions.merge())
+        fieldBatch.delete(userRef.collection("fields").document(fieldId))
+        fieldBatch.commit().await()
     }
 
     suspend fun saveIrrigation(uid: String, record: IrrigationRecord): Result<Unit> = runCatching {
@@ -245,5 +260,14 @@ class GardenRepository {
             snap.documents.forEach { d -> d.reference.delete().await() }
         }
         doc.delete().await()
+    }
+
+    /**
+     * Явная очистка локального дискового кэша Cloud Firestore при выходе/удалении аккаунта (A-07).
+     */
+    suspend fun clearLocalCache(): Result<Unit> = runCatching {
+        val db = firestore ?: return@runCatching
+        db.terminate().await()
+        db.clearPersistence().await()
     }
 }

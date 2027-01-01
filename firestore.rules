@@ -36,6 +36,28 @@ service cloud.firestore {
         && (isComplimentary || (statusActive && notExpired));
     }
 
+    // Дочерние коллекции, связанные с конкретным участком по полю fieldId.
+    function isFieldChildCollection(collectionName) {
+      return collectionName in [
+        'irrigation',
+        'works',
+        'treatments',
+        'other_expenses',
+        'sales',
+        'tasks',
+        'feed_records',
+        'vet_records',
+        'product_records'
+      ];
+    }
+
+    // Проверка блокировки удаления участка (A-02): защищает от появления сиротских записей
+    // при одновременном удалении участка и создании дочерней записи с другого устройства.
+    function isFieldNotDeleting(userId, data) {
+      return !(data.keys().hasAll(['fieldId']) && data.fieldId is string && data.fieldId.size() > 0)
+        || !exists(/databases/$(database)/documents/users/$(userId)/field_deletion_locks/$(data.fieldId));
+    }
+
     // Разрешённые пользовательские коллекции хозяйства (лимит в 10 участков снят).
     function isWritableFarmCollection(collectionName) {
       return collectionName in [
@@ -66,11 +88,23 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Блокировки удаления участков (A-02): пишутся клиентом ПЕРЕД каскадным удалением дочерних записей.
+    match /users/{userId}/field_deletion_locks/{fieldId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isActiveAccess(userId);
+      allow delete: if false;
+    }
+
     // Данные хозяйства (включая участки): владелец может читать;
-    // запись разрешена только при активном доступе и отсутствии удаления аккаунта.
+    // создание/обновление блокируется, если участок находится в процессе удаления или уже заблокирован.
     match /users/{userId}/{collectionName}/{docId} {
       allow read: if isOwner(userId) && isWritableFarmCollection(collectionName);
-      allow create, update, delete: if isOwner(userId)
+      allow create, update: if isOwner(userId)
+        && isActiveAccess(userId)
+        && isWritableFarmCollection(collectionName)
+        && (!isFieldChildCollection(collectionName) || isFieldNotDeleting(userId, request.resource.data))
+        && (collectionName != 'fields' || !exists(/databases/$(database)/documents/users/$(userId)/field_deletion_locks/$(docId)));
+      allow delete: if isOwner(userId)
         && isActiveAccess(userId)
         && isWritableFarmCollection(collectionName);
     }
