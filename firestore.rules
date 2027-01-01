@@ -64,11 +64,15 @@ service cloud.firestore {
         : (!data.keys().hasAll(['fieldId']) || data.fieldId == null || hasNonEmptyFieldId);
     }
 
-    // Проверка блокировки удаления участка (A-02): защищает от появления сиротских записей
-    // при одновременном удалении участка и создании дочерней записи с другого устройства.
-    function isFieldNotDeleting(userId, data) {
+    // Проверка целостности связи с участком (A-02, A-08):
+    // если задан непустой fieldId, родительский участок должен существовать
+    // и не находиться под блокировкой удаления.
+    function isFieldActiveAndExists(userId, data) {
       return !(data.keys().hasAll(['fieldId']) && data.fieldId is string && data.fieldId.size() > 0)
-        || !exists(/databases/$(database)/documents/users/$(userId)/field_deletion_locks/$(data.fieldId));
+        || (
+          exists(/databases/$(database)/documents/users/$(userId)/fields/$(data.fieldId))
+          && !exists(/databases/$(database)/documents/users/$(userId)/field_deletion_locks/$(data.fieldId))
+        );
     }
 
     // Разрешённые пользовательские коллекции хозяйства (лимит в 10 участков снят).
@@ -117,7 +121,7 @@ service cloud.firestore {
         && isWritableFarmCollection(collectionName)
         && (!isFieldChildCollection(collectionName) || (
           hasValidFieldId(collectionName, request.resource.data)
-          && isFieldNotDeleting(userId, request.resource.data)
+          && isFieldActiveAndExists(userId, request.resource.data)
         ))
         && (collectionName != 'fields' || !exists(/databases/$(database)/documents/users/$(userId)/field_deletion_locks/$(docId)));
       allow delete: if isOwner(userId)
