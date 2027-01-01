@@ -1,0 +1,45 @@
+name: Test Firestore Rules (Emulator)
+
+on:
+  push:
+    branches: [ "v74-build" ]
+    paths:
+      - "firestore.rules"
+      - "tests/firestore_rules.test.js"
+      - ".github/workflows/test-firestore-rules.yml"
+  workflow_dispatch:
+
+jobs:
+  rules-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 (required by Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install test dependencies in temp folder
+        run: |
+          mkdir -p /tmp/rules-test-deps
+          cd /tmp/rules-test-deps
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund firebase-tools @firebase/rules-unit-testing firebase
+
+      - name: Run Firestore Rules tests in Emulator Suite
+        env:
+          NODE_PATH: /tmp/rules-test-deps/node_modules
+        run: |
+          /tmp/rules-test-deps/node_modules/.bin/firebase emulators:exec \
+            --only firestore \
+            --project adil-farm-rules-test \
+            "node tests/firestore_rules.test.js"
